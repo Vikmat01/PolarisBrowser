@@ -120,8 +120,7 @@ class MainActivity : Activity() {
 
     // pending
     private var fileCallback: ValueCallback<Array<Uri>>? = null
-    internal var pendingPermission: PermissionRequest? = null
-    internal var pendingGeo: Pair<String, GeolocationPermissions.Callback>? = null
+    internal val prompts = PromptGate()
     private var blockedUnsaved = 0L
     internal var desktopUa = ""
     internal var mobileUa = ""
@@ -130,8 +129,7 @@ class MainActivity : Activity() {
 
     companion object {
         const val REQ_FILE = 11
-        const val REQ_MEDIA = 12
-        const val REQ_GEO = 13
+
         val VIDEO_EXT = Regex(".*\\.(mp4|webm|mkv|m3u8|mov|m4v|3gp)(\\?.*)?$", RegexOption.IGNORE_CASE)
     }
 
@@ -146,7 +144,8 @@ class MainActivity : Activity() {
         Palette.cur = p
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         AdBlocker.init(this, prefs)
-        Incog.wipe() // no incognito tab survives a restart, so nothing may survive on disk either
+        Incog.cleanStartup()
+        Downloader.reconcile(this, db)
         buildUi()
         restoreSession()
         handleIntent(intent, fresh = true)
@@ -186,7 +185,10 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         if (::glassBar.isInitialized) try { glassBar.dismiss() } catch (_: Exception) {}
+        prompts.current?.let { prompts.finish(it, false) }
+        holder.removeAllViews()
         tabs.forEach { it.access.replace(emptyMap()); it.web?.destroy() }
+        Incog.wipe()
         super.onDestroy()
     }
 
@@ -731,6 +733,7 @@ class MainActivity : Activity() {
         }
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+            prompts.cancel(t)
             t.url = url
             pageHost = try { Uri.parse(url).host?.lowercase() } catch (_: Exception) { null }
             t.blocked = 0
@@ -827,6 +830,7 @@ class MainActivity : Activity() {
             val url = t.url
             holder.removeView(view)
             t.access.replace(emptyMap())
+            prompts.cancel(t)
             view.destroy()
             t.web = null
             t.pendingUrl = url
@@ -889,11 +893,19 @@ class MainActivity : Activity() {
         }
 
         override fun onPermissionRequest(request: PermissionRequest) {
-            main.post { handleWebPermission(request) }
+            handleWebPermission(t, request)
+        }
+
+        override fun onPermissionRequestCanceled(request: PermissionRequest) {
+            prompts.cancel(t, request, notify = false)
+        }
+
+        override fun onGeolocationPermissionsHidePrompt() {
+            if (prompts.current?.request is GeolocationPermissions.Callback) prompts.cancel(t, notify = false)
         }
 
         override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
-            requestGeo(origin, callback)
+            requestGeo(t, origin, callback)
         }
     }
 
@@ -1437,7 +1449,7 @@ class MainActivity : Activity() {
     internal fun confirm(
         title: String, msg: String, yes: String, no: String, danger: Boolean = false,
         onYes: () -> Unit, onNo: () -> Unit = {}
-    ) {
+    ): GlassSheet {
         val s = GlassSheet(this).title(title)
         var answered = false
         s.content.addView(label(this, msg, 14.5f, p.dim).apply { maxLines = 8; setPadding(dp(8), 0, dp(8), dp(14)) })
@@ -1456,6 +1468,7 @@ class MainActivity : Activity() {
         s.content.addView(row, lp(MATCH, WRAP))
         s.setOnDismissListener { if (!answered) onNo() }
         s.show()
+        return s
     }
 
     private fun authDialog(host: String, h: HttpAuthHandler) {
