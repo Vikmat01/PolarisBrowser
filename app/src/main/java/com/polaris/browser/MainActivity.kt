@@ -1,5 +1,7 @@
 package com.polaris.browser
 
+import androidx.core.content.edit
+
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -142,7 +144,7 @@ class MainActivity : Activity() {
         requestMaxRefresh(window)
         prefs = Prefs(this)
         if (!prefs.sp.contains("welcomeExisting")) {
-            prefs.sp.edit().putBoolean("welcomeExisting", prefs.sp.contains("session")).apply()
+            prefs.sp.edit { putBoolean("welcomeExisting", prefs.sp.contains("session")) }
         }
         db = Db(this)
         p = Palette.forPrefs(this, prefs)
@@ -174,7 +176,7 @@ class MainActivity : Activity() {
         val kind = welcomeFor(sp.getInt("welcomeEdition", 0), sp.getBoolean("welcomeExisting", false),
             intent?.action == Intent.ACTION_MAIN) ?: return
         welcomeSheet = showWelcome(kind).apply { setOnDismissListener { welcomeSheet = null } }
-        sp.edit().putInt("welcomeEdition", WELCOME_EDITION).apply()
+        sp.edit { putInt("welcomeEdition", WELCOME_EDITION) }
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {

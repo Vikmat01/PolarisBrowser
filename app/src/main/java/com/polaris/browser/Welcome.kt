@@ -7,6 +7,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.*
 import androidx.core.graphics.PathParser
+import androidx.core.graphics.withTranslation
 
 // Advance only for releases with new highlights. Patch releases keep this value.
 internal const val WELCOME_EDITION = 45
@@ -81,24 +82,27 @@ internal class WelcomeSky(ctx: Context) : View(ctx) {
     var panelTop = 0
     var panelLeft = 0
 
-    override fun onDraw(canvas: Canvas) {
-        val h = height.toFloat()
-        paint.shader = LinearGradient(0f, h * .55f, h * .18f, h * .1f,
+    private val sky = Paint()
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        if (h == 0) return
+        sky.shader = LinearGradient(0f, h * .55f, h * .18f, h * .1f,
             intArrayOf(0xff080b11.toInt(), 0xff1a2230.toInt(), 0xff485161.toInt(),
                 0xff252d3b.toInt(), 0xff111722.toInt(), 0xff090c11.toInt()),
             floatArrayOf(0f, .29f, .39f, .42f, .6f, 1f), Shader.TileMode.CLAMP)
-        canvas.drawPaint(paint)
-        paint.shader = null
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        canvas.drawPaint(sky)
         val side = panelLeft > dp(100)
         val room = if (side) panelLeft else panelTop
         if (room < dp(76)) return
-        canvas.save()
-        canvas.translate(if (side) room / 2f else width / 2f, if (side) h / 2 else room / 2f)
-        val scale = dp(74) / 24f
-        canvas.scale(scale, scale)
-        canvas.translate(-12f, -12f)
-        paint.color = 0xffedf1fa.toInt()
-        canvas.drawPath(star, paint)
-        canvas.restore()
+        canvas.withTranslation(if (side) room / 2f else width / 2f, if (side) height / 2f else room / 2f) {
+            val scale = dp(74) / 24f
+            canvas.scale(scale, scale)
+            canvas.translate(-12f, -12f)
+            paint.color = 0xffedf1fa.toInt()
+            canvas.drawPath(star, paint)
+        }
     }
 }
