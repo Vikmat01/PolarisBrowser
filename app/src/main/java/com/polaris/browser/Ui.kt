@@ -477,6 +477,17 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
         }
     }
 
+    internal fun welcomeBackdrop(sky: WelcomeSky) {
+        root.addView(sky, 0, FrameLayout.LayoutParams(MATCH, MATCH))
+        root.setBackgroundColor(0xff090c11.toInt())
+        card.background = glass(act, 32f, p, strong = true)
+        card.addOnLayoutChangeListener { _, l, t, _, _, _, _, _, _ ->
+            sky.panelTop = t - root.paddingTop
+            sky.panelLeft = l - root.paddingLeft
+            sky.invalidate()
+        }
+    }
+
     private fun morphStep(f: Float) {
         val w = card.width; val h = card.height
         val bh = barRect?.height() ?: h

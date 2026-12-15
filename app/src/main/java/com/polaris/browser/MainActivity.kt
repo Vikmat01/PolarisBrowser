@@ -1,5 +1,7 @@
 package com.polaris.browser
 
+import androidx.core.content.edit
+
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -135,10 +137,15 @@ class MainActivity : Activity() {
 
     // ───────────────────────── lifecycle ─────────────────────────
 
+    private var welcomeSheet: GlassSheet? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestMaxRefresh(window)
         prefs = Prefs(this)
+        if (!prefs.sp.contains("welcomeExisting")) {
+            prefs.sp.edit { putBoolean("welcomeExisting", prefs.sp.contains("session")) }
+        }
         db = Db(this)
         p = Palette.forPrefs(this, prefs)
         Palette.cur = p
@@ -150,12 +157,26 @@ class MainActivity : Activity() {
         restoreSession()
         handleIntent(intent, fresh = true)
         if (tabs.isEmpty()) newTab(null, false)
-        main.postDelayed({ if (!isFinishing) Updater.autoCheck(this) }, 2500)
+        main.postDelayed({
+            if (!isFinishing && !isDestroyed && welcomeSheet == null) Updater.autoCheck(this)
+        }, 2500)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action != Intent.ACTION_MAIN) welcomeSheet?.dismiss()
         handleIntent(intent, fresh = false)
+        if (intent.action == Intent.ACTION_MAIN) root.post { maybeWelcome() }
+    }
+
+    private fun maybeWelcome() {
+        if (isFinishing || isDestroyed || welcomeSheet != null) return
+        val sp = prefs.sp
+        val kind = welcomeFor(sp.getInt("welcomeEdition", 0), sp.getBoolean("welcomeExisting", false),
+            intent?.action == Intent.ACTION_MAIN) ?: return
+        welcomeSheet = showWelcome(kind).apply { setOnDismissListener { welcomeSheet = null } }
+        sp.edit { putInt("welcomeEdition", WELCOME_EDITION) }
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -184,6 +205,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        welcomeSheet?.dismiss()
         if (::glassBar.isInitialized) try { glassBar.dismiss() } catch (_: Exception) {}
         prompts.current?.let { prompts.finish(it, false) }
         holder.removeAllViews()
@@ -365,6 +387,7 @@ class MainActivity : Activity() {
             if (isFinishing || isDestroyed) return@post
             try { glassBar.show() } catch (_: Exception) {}
             placeBar()
+            maybeWelcome()
         }
         applySystemBars()
     }
