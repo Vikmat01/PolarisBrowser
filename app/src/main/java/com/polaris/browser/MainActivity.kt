@@ -57,24 +57,16 @@ fun requestMaxRefresh(w: android.view.Window) {
     } catch (_: Exception) {}
 }
 
-/**
- * Pull-to-refresh that only reacts to clearly vertical drags. The stock one grabs any gesture
- * that drifts a few pixels down while the page is at the top, which cut horizontal swipes
- * (carousels, image strips, maps) short and made them stutter.
- */
+/** Decide at touch-down so reaching the page top mid-scroll cannot start a refresh. */
 class VerticalSwipeRefresh(ctx: android.content.Context) : SwipeRefreshLayout(ctx) {
-    private val slop = android.view.ViewConfiguration.get(ctx).scaledTouchSlop
-    private var x0 = 0f; private var y0 = 0f
-    private var horizontal = false
+    private val pull = RefreshGesture(ViewConfiguration.get(ctx).scaledTouchSlop.toFloat(), ctx.dp(48).toFloat())
+
     override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { x0 = e.x; y0 = e.y; horizontal = false }
-            MotionEvent.ACTION_MOVE -> {
-                if (horizontal) return false
-                val dx = kotlin.math.abs(e.x - x0); val dy = e.y - y0
-                if (dx > slop && dx > kotlin.math.abs(dy)) { horizontal = true; return false }
-                if (dy < slop * 2 || dy < dx * 1.5f) return false
-            }
+            MotionEvent.ACTION_DOWN -> pull.start(e.x, e.y, !canChildScrollUp())
+            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> pull.cancel()
+            MotionEvent.ACTION_MOVE -> if (!pull.accept(e.x, e.y, e.pointerCount)) return false
+            MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_UP -> pull.cancel()
         }
         return super.onInterceptTouchEvent(e)
     }
@@ -178,6 +170,7 @@ class MainActivity : Activity() {
         cur?.web?.onResume()
         checkTheme()
         // settings may have changed
+        swipe.isEnabled = prefs.pullToRefresh
         tabs.forEach { t -> t.web?.let { applySettings(it, t) } }
         if (cur?.isHome == true) feedHome(cur!!)
     }
@@ -329,7 +322,10 @@ class MainActivity : Activity() {
         swipe = VerticalSwipeRefresh(this)
         holder = FrameLayout(this)
         swipe.addView(holder, ViewGroup.LayoutParams(MATCH, MATCH))
-        swipe.setOnChildScrollUpCallback { _, _ -> (cur?.web?.scrollY ?: 0) > 0 || cur?.isHome == true }
+        swipe.setOnChildScrollUpCallback { _, _ ->
+            val t = cur
+            t == null || t.isHome || t.web?.canScrollVertically(-1) != false
+        }
         swipe.setOnRefreshListener { cur?.web?.reload(); main.postDelayed({ swipe.isRefreshing = false }, 700) }
         swipe.setProgressBackgroundColorSchemeColor(if (p.dark) 0xFF1C2133.toInt() else Color.WHITE)
         swipe.setColorSchemeColors(p.accent)

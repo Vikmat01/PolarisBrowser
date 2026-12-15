@@ -78,6 +78,7 @@ class SettingsActivity : Activity() {
             toggle("Анимация главной", "Плывущее сияние, мерцание звёзд, медленный наплыв фото", prefs.homeAnim) { prefs.homeAnim = it }
             toggle("Тёмные сайты", "Затемнять сайты без своей тёмной темы", prefs.forceDark) { prefs.forceDark = it }
             toggle("Сжимать панель при прокрутке", null, prefs.autoHideBar) { prefs.autoHideBar = it }
+            toggle("Обновление свайпом", "Потяните вниз от верхнего края страницы", prefs.pullToRefresh) { prefs.pullToRefresh = it }
             val zooms = listOf(80, 90, 100, 110, 120, 135, 150).map { it.toString() to "$it%" }
             item("Масштаб текста", "${prefs.textZoom}%") {
                 choose("Масштаб текста", zooms, prefs.textZoom.toString()) { prefs.textZoom = it.toInt(); render() }

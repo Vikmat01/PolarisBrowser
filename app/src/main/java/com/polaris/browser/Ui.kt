@@ -305,11 +305,10 @@ class LiquidFrame(ctx: Context, private val jelly: Boolean = false) : FrameLayou
     }
 }
 
-class LiquidLinear(ctx: Context, vertical: Boolean, private val jelly: Boolean = false) : LinearLayout(ctx) {
+class LiquidLinear(ctx: Context, vertical: Boolean) : LinearLayout(ctx) {
     init { orientation = if (vertical) VERTICAL else HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {
         (background as? GlassSurface)?.touch(e)
-        if (jelly) jellyTouch(this, e)
         return super.dispatchTouchEvent(e)
     }
 }
@@ -447,7 +446,7 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
 
     init {
         val blur = blurAvailable(act)
-        card = LiquidLinear(act, vertical = true, jelly = true).apply {
+        card = LiquidLinear(act, vertical = true).apply {
             gravity = Gravity.NO_GRAVITY
             background = if (snap != null && Build.VERSION.SDK_INT >= 33)
                 LensDrawable(this, snap, 32f, 12f,

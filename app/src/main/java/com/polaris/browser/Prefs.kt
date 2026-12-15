@@ -58,6 +58,9 @@ class Prefs(ctx: Context) {
     var gpc: Boolean
         get() = sp.getBoolean("gpc", true)
         set(v) = sp.edit().putBoolean("gpc", v).apply()
+    var pullToRefresh: Boolean
+        get() = sp.getBoolean("pullToRefresh", true)
+        set(v) = sp.edit().putBoolean("pullToRefresh", v).apply()
     var autoHideBar: Boolean
         get() = sp.getBoolean("autoHideBar", true)
         set(v) = sp.edit().putBoolean("autoHideBar", v).apply()
