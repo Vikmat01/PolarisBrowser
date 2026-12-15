@@ -78,6 +78,7 @@ class MainActivity : Activity() {
 
     internal lateinit var prefs: Prefs
     internal lateinit var db: Db
+    internal val tabLifecycle = TabLifecycle(this)
     internal val tabs = mutableListOf<Tab>()
     internal var cur: Tab? = null
     internal val main = Handler(Looper.getMainLooper())
@@ -154,7 +155,8 @@ class MainActivity : Activity() {
         Incog.cleanStartup()
         Downloader.reconcile(this, db)
         buildUi()
-        restoreSession()
+        android.os.Trace.beginSection("Polaris.restoreSession")
+        try { restoreSession() } finally { android.os.Trace.endSection() }
         handleIntent(intent, fresh = true)
         if (tabs.isEmpty()) newTab(null, false)
         main.postDelayed({
@@ -180,6 +182,7 @@ class MainActivity : Activity() {
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) cur?.restoreUrl = null
         if (::glassBar.isInitialized) glassBar.kick(if (ev.actionMasked == MotionEvent.ACTION_UP) 900 else 400)
         return super.dispatchTouchEvent(ev)
     }
@@ -204,12 +207,19 @@ class MainActivity : Activity() {
         CookieManager.getInstance().flush()
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW &&
+            level != android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) tabLifecycle.trim(true)
+    }
+
     override fun onDestroy() {
+        tabLifecycle.dispose()
         welcomeSheet?.dismiss()
         if (::glassBar.isInitialized) try { glassBar.dismiss() } catch (_: Exception) {}
         prompts.current?.let { prompts.finish(it, false) }
         holder.removeAllViews()
-        tabs.forEach { it.access.replace(emptyMap()); it.web?.destroy() }
+        tabs.forEach { it.access.replace(emptyMap()); it.web?.destroy(); it.web = null }
         Incog.wipe()
         super.onDestroy()
     }
@@ -669,7 +679,10 @@ class MainActivity : Activity() {
         installScripts(w, t)
 
         w.setOnScrollChangeListener { _, _, y, _, oy ->
-            if (cur?.web === w) { scheduleSample(140); glassBar.kick(450) }
+            if (cur?.web !== w) return@setOnScrollChangeListener
+            scheduleSample(140)
+            glassBar.kick(450)
+            if (t.restoreUrl != null) return@setOnScrollChangeListener
             if (videoFrame != null || editPanel != null || findBar != null) return@setOnScrollChangeListener
             val dy = y - oy
             if (y < dp(20)) showBar(true)
@@ -683,10 +696,14 @@ class MainActivity : Activity() {
         return w
     }
 
-    private fun installScripts(w: WebView, t: Tab) {
+    internal fun detachScripts(w: WebView, t: Tab) {
         t.access.replace(emptyMap())
         scriptHandlers.remove(w)?.let { runCatching { it.remove() } }
         w.removeJavascriptInterface("PolarisGM")
+    }
+
+    private fun installScripts(w: WebView, t: Tab) {
+        detachScripts(w, t)
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
         val enabled = scripts.all().filter { it.enabled }
         if (enabled.isEmpty()) return
@@ -756,6 +773,9 @@ class MainActivity : Activity() {
         }
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+            if (view !== t.web) return
+            t.epoch++
+            if (t.restoreUrl != url) t.restoreUrl = null
             prompts.cancel(t)
             t.url = url
             pageHost = try { Uri.parse(url).host?.lowercase() } catch (_: Exception) { null }
@@ -781,6 +801,8 @@ class MainActivity : Activity() {
         }
 
         override fun onPageFinished(view: WebView, url: String) {
+            if (view !== t.web) return
+            if (t.restoreUrl != null) t.restorePosition(this@MainActivity, view, url)
             t.progress = 100
             if (t.upgrading != null && Uri.parse(url).host?.lowercase() == t.upgrading && url.startsWith("https")) t.upgrading = null
             if (cur === t) { scheduleSample(80); glassBar.kick(1200); main.postDelayed({ if (cur === t) sampleTop() }, 900) }
@@ -892,7 +914,9 @@ class MainActivity : Activity() {
                 toast(this@MainActivity, "Всплывающее окно заблокировано")
                 return false
             }
+            t.protectedPage = true
             val nt = newTab(null, t.incognito, parent = t.id, blank = true)
+            nt.protectedPage = true
             val nw = nt.web ?: return false
             (resultMsg.obj as WebView.WebViewTransport).webView = nw
             resultMsg.sendToTarget()
@@ -904,6 +928,7 @@ class MainActivity : Activity() {
         }
 
         override fun onShowFileChooser(w: WebView, cb: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+            t.protectedPage = true
             fileCallback?.onReceiveValue(null)
             fileCallback = cb
             return try {
@@ -916,6 +941,7 @@ class MainActivity : Activity() {
         }
 
         override fun onPermissionRequest(request: PermissionRequest) {
+            t.protectedPage = true
             handleWebPermission(t, request)
         }
 
@@ -928,6 +954,7 @@ class MainActivity : Activity() {
         }
 
         override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
+            t.protectedPage = true
             requestGeo(t, origin, callback)
         }
     }

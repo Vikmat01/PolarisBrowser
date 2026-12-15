@@ -92,13 +92,3 @@ jobs:
           body_path: ${{ env.NOTES }}
           files: PolarisBrowser-${{ env.VERSION }}.apk
           make_latest: true
-
-      # Reissued 2.30 (45) replaces build 44. Only advance the original lightweight tag.
-      - name: Align v2.30 source with the published rebuild
-        if: github.ref == 'refs/heads/main' && env.VERSION == '2.30'
-        run: |
-          old=7fcd966ab6e1954a57bca6024f17669afc6858b9
-          ref=refs/tags/v2.30
-          if [ "$(git ls-remote origin "$ref" | cut -f1)" = "$old" ] && grep -q 'versionCode = 45$' app/build.gradle.kts; then
-            git push --force-with-lease="$ref:$old" origin "HEAD:$ref"
-          fi
