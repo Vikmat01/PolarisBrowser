@@ -111,6 +111,12 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "polaris.db", null, 3) {
             if (sys == 0L) put("state", 0)
         })
 
+    fun unfinished(): List<Pair<Long, String?>> = readableDatabase.rawQuery(
+        "SELECT id,uri FROM downloads WHERE sys=0 AND state IN (0,1,4)", null
+    ).use { cursor ->
+        buildList { while (cursor.moveToNext()) add(cursor.getLong(0) to cursor.getString(1)) }
+    }
+
     fun finishDownload(id: Long, name: String, mime: String, total: Long, uri: String, state: Int) {
         writableDatabase.update("downloads", ContentValues().apply {
             put("name", name); put("mime", mime); put("total", total); put("uri", uri); put("state", state)

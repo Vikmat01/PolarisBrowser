@@ -36,6 +36,7 @@ object Downloader {
         val total get() = transfer.total
         @Volatile var uri: Uri? = null
         val cancelled get() = transfer.cancelled
+        @Volatile var interruption: String? = null
         @Volatile var error = ""
     }
 
@@ -46,13 +47,71 @@ object Downloader {
 
     fun active() = jobs.values.count { it.state == QUEUED || it.state == RUNNING || it.state == RETRYING }
 
+    private var checked = false
+    private val checking = ConcurrentHashMap.newKeySet<Long>()
+    fun checking(id: Long) = id in checking
+
+    // Snapshot before new jobs can be enqueued. Never store private downloads or headers.
+    fun reconcile(ctx: Context, db: Db) {
+        if (checked) return
+        val rows = db.unfinished()
+        checking.addAll(rows.map { it.first })
+        checked = true
+        val resolver = ctx.applicationContext.contentResolver
+        pool.execute {
+            for ((id, raw) in rows) try {
+                val uri = raw?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
+                var size = 0L
+                val pending = uri?.let {
+                    resolver.query(it, arrayOf(MediaStore.Downloads.IS_PENDING, MediaStore.Downloads.SIZE),
+                        null, null, null)?.use { c ->
+                        if (!c.moveToFirst()) null else {
+                            size = c.getLong(1)
+                            c.getInt(0) == 1
+                        }
+                    }
+                }
+                val action = recovery(jobs.containsKey(id), pending)
+                if (action == Recovery.KEEP) continue
+                if (action == Recovery.DISCARD) resolver.delete(requireNotNull(uri), null, null)
+                db.writableDatabase.update("downloads", ContentValues().apply {
+                    if (action == Recovery.FINISHED) {
+                        put("state", DONE)
+                        put("total", size)
+                    } else {
+                        put("state", FAILED)
+                        putNull("uri")
+                    }
+                }, "id=?", arrayOf(id.toString()))
+            } catch (_: Exception) {
+                // Leave the row retryable when MediaStore is temporarily unavailable.
+            } finally {
+                checking.remove(id)
+            }
+        }
+    }
+
+    internal fun interrupt(reason: String, only: Job? = null) {
+        for (j in if (only == null) jobs.values else listOf(only)) {
+            synchronized(j) {
+                if (j.state == DONE || j.state == FAILED || j.cancelled) return@synchronized
+                val connection = j.transfer.cancel()
+                if (!j.cancelled) return@synchronized
+                j.interruption = reason
+                j.error = reason
+                j.state = FAILED
+                if (connection != null) disconnects.execute { runCatching { connection.disconnect() } }
+            }
+        }
+    }
+
     /** Start a download; returns its job id (the Db row id when recorded). */
     fun start(ctx: Context, db: Db?, url: String, name: String, mime: String, headers: Map<String, String>): Long {
         val app = ctx.applicationContext
         val id = db?.addDownload(0, name, url, mime) ?: tmpIds.getAndDecrement()
         val j = Job(id, url, name, mime, headers, db != null)
         jobs[id] = j
-        DownloadService.ping(app)
+        if (!DownloadService.ping(app)) interrupt("Android запретил запуск фоновой загрузки", j)
         pool.execute { run(app, db, j) }
         return id
     }
@@ -71,8 +130,8 @@ object Downloader {
     private fun run(ctx: Context, db: Db?, j: Job) {
         try {
             var last = 0L
-            j.transfer.run(j.url, j.headers, PendingDownload(ctx, j),
-                state = { retry -> j.state = if (retry) RETRYING else RUNNING },
+            j.transfer.run(j.url, j.headers, PendingDownload(ctx, j, db),
+                state = { retry -> synchronized(j) { if (!j.cancelled) j.state = if (retry) RETRYING else RUNNING } },
                 progress = {
                     val now = android.os.SystemClock.elapsedRealtime()
                     if (now - last > 700) { last = now; DownloadService.ping(ctx) }
@@ -82,21 +141,22 @@ object Downloader {
             runCatching { db?.finishDownload(j.id, j.name, j.mime, j.total, j.uri.toString(), DONE) }
             runCatching { notifyDone(ctx, j) }
         } catch (e: Exception) {
-            if (j.cancelled && j.uri == null) {
+            val interruption = synchronized(j) { j.interruption }
+            if (interruption == null && j.cancelled && j.uri == null) {
                 jobs.remove(j.id, j)
                 runCatching { db?.deleteDownload(j.id) }
             } else {
-                j.error = (e as? DownloadFailure)?.message ?: "Не удалось получить файл целиком"
+                j.error = interruption ?: (e as? DownloadFailure)?.message ?: "Не удалось получить файл целиком"
                 j.state = FAILED
                 runCatching { db?.finishDownload(j.id, j.name, j.mime, j.total, "", FAILED) }
                 runCatching { notifyFailed(ctx, j) }
             }
         } finally {
-            DownloadService.ping(ctx)
+            if (j.interruption == null) DownloadService.ping(ctx)
         }
     }
 
-    private class PendingDownload(ctx: Context, private val j: Job) : DownloadTarget {
+    private class PendingDownload(ctx: Context, private val j: Job, private val db: Db?) : DownloadTarget {
         private val cr = ctx.contentResolver
 
         override fun size(): Long = j.uri?.let { uri ->
@@ -122,6 +182,7 @@ object Downloader {
                     }
                 } catch (_: Exception) {}
             }
+            db?.finishDownload(j.id, j.name, j.mime, j.total, j.uri.toString(), RUNNING)
             return cr.openOutputStream(j.uri!!, if (append) "wa" else "wt")
                 ?: throw DownloadFailure("Не удалось записать файл")
         }
@@ -194,12 +255,19 @@ object Downloader {
 /** Keeps downloads alive while the app is in the background; shows overall progress. */
 class DownloadService : Service() {
     companion object {
-        fun ping(ctx: Context) {
+        fun ping(ctx: Context): Boolean {
             val i = Intent(ctx, DownloadService::class.java)
             try {
                 if (Downloader.active() > 0) ctx.startForegroundService(i) else ctx.startService(i)
-            } catch (_: Exception) {}
+            } catch (_: Exception) { return false }
+            return true
         }
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        Downloader.interrupt("Android ограничил время фоновой загрузки")
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
     }
 
     override fun onBind(i: Intent?): IBinder? = null
@@ -227,7 +295,10 @@ class DownloadService : Service() {
         if (total > 0) b.setProgress(1000, (done * 1000 / total).toInt(), false)
             .setContentText("${Downloader.fmt(this, done)} из ${Downloader.fmt(this, total)}")
         else b.setProgress(0, 0, true).setContentText(Downloader.fmt(this, done))
-        try { goForeground(b.build()) } catch (_: Exception) {}
+        try { goForeground(b.build()) } catch (_: Exception) {
+            Downloader.interrupt("Android запретил фоновую загрузку")
+            stopSelf()
+        }
         return START_NOT_STICKY
     }
 

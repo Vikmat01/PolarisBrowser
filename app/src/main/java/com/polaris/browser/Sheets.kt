@@ -399,7 +399,11 @@ fun MainActivity.showLibrary(startTab: Int) {
                     val job = Downloader.jobs[d.id]
                     if (d.sysId == 0L) {
                         // our own downloader
-                        if (job != null) {
+                        val checking = Downloader.checking(d.id)
+                        if (checking) {
+                            status = "Проверяем файл…"
+                            live = true
+                        } else if (job != null) {
                             status = Downloader.status(this, job)
                             if (job.state == Downloader.DONE) local = job.uri
                             if (job.state != Downloader.DONE && job.state != Downloader.FAILED) live = true
@@ -408,8 +412,7 @@ fun MainActivity.showLibrary(startTab: Int) {
                             Downloader.DONE -> { status = "Готово · ${Downloader.fmt(this, d.total)}"; local = Uri.parse(d.uri) }
                             else -> status = "Прервана · нажмите, чтобы повторить"
                         }
-                        if (local == null && (job == null || job.state == Downloader.FAILED)) retry = {
-                            try { contentResolver.delete(Uri.parse(d.uri), null, null) } catch (_: Exception) {}
+                        if (!checking && local == null && (job == null || job.state == Downloader.FAILED)) retry = {
                             db.deleteDownload(d.id); Downloader.jobs.remove(d.id)
                             Downloader.start(this, db, d.url, d.name, d.mime, mapOf("User-Agent" to mobileUa))
                             render()

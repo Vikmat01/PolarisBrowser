@@ -23,6 +23,7 @@ internal fun MainActivity.selectTab(t: Tab) {
     val w = t.web ?: createWeb(t)?.also { t.web = it }
     if (w == null) {
         tabs.remove(t)
+        if (t.incognito && tabs.none { it.incognito }) Incog.wipe()
         toast(this, "Не удалось открыть приватный профиль WebView")
         if (cur == null) tabs.lastOrNull()?.let { selectTab(it) } ?: newTab(null, false)
         else updateChrome()
@@ -30,6 +31,7 @@ internal fun MainActivity.selectTab(t: Tab) {
     }
     val old = cur
     if (old != null && old !== t) {
+        prompts.cancel(old)
         capture(old)
         old.web?.onPause()
     }
@@ -58,11 +60,12 @@ internal fun MainActivity.selectTab(t: Tab) {
 internal fun MainActivity.closeTab(t: Tab) {
     val i = tabs.indexOf(t)
     if (i < 0) return
+    prompts.cancel(t)
     tabs.removeAt(i)
     t.access.replace(emptyMap())
     t.web?.let { holder.removeView(it); it.stopLoading(); it.destroy() }
     t.web = null
-    if (t.incognito && tabs.none { it.incognito }) wipeIncognito()
+    if (t.incognito && tabs.none { it.incognito }) Incog.wipe()
     if (cur === t) {
         cur = null
         val next = tabs.firstOrNull { it.id == t.parentId }
@@ -75,21 +78,15 @@ internal fun MainActivity.closeTab(t: Tab) {
 internal fun MainActivity.closeAll(incognito: Boolean) {
     tabs.filter { it.incognito == incognito }.forEach {
         it.access.replace(emptyMap())
-        it.web?.destroy()
+        prompts.cancel(it)
+        it.web?.let { w -> holder.removeView(w); w.destroy() }
         it.web = null
     }
     tabs.removeAll { it.incognito == incognito }
-    if (incognito) wipeIncognito()
+    if (incognito) Incog.wipe()
     cur = null
     val next = tabs.maxByOrNull { it.lastActive }
     if (next != null) selectTab(next) else newTab(null, false)
-}
-
-private fun MainActivity.wipeIncognito() {
-    main.postDelayed({
-        if (tabs.any { it.incognito }) return@postDelayed
-        Incog.wipe()
-    }, 400)
 }
 
 private fun MainActivity.capture(t: Tab) {
