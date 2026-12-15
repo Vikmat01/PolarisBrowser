@@ -433,6 +433,50 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
         return this
     }
 
+    // A dialog has its own window. Use its actual bounds, including split screen.
+    fun adaptive(menu: Boolean, layout: (Boolean) -> Unit) {
+        var wide = act.resources.configuration.run { screenWidthDp >= 480 && screenWidthDp > screenHeightDp }
+        fun arrange(width: Int, rotated: Boolean) {
+            if (menu) {
+                val params = card.layoutParams as FrameLayout.LayoutParams
+                if (wide || rotated) {
+                    morph?.cancel()
+                    bar?.fadeContent(true)
+                    barRect = null
+                    bar = null
+                    baseTy = 0f
+                    card.translationY = 0f
+                    card.alpha = 1f
+                    for (i in 0 until card.childCount) card.getChildAt(i).apply {
+                        alpha = 1f
+                        translationY = 0f
+                    }
+                    card.background?.setBounds(0, 0, card.width, card.height)
+                    params.setMargins(act.dp(8), act.dp(8), act.dp(8), act.dp(8))
+                    params.gravity = Gravity.BOTTOM or Gravity.RIGHT
+                    params.width = if (wide) minOf(act.dp(400), width - act.dp(16)) else MATCH
+                    card.layoutParams = params
+                }
+            }
+            layout(wide)
+            if (rotated) content.rotateIn(wide)
+        }
+        arrange(act.resources.displayMetrics.widthPixels, false)
+        root.addOnLayoutChangeListener { _, _, _, right, bottom, _, _, _, _ ->
+            val next = right >= act.dp(480) && right > bottom
+            if (next != wide && !closing) {
+                wide = next
+                root.post {
+                    if (isShowing && !closing) {
+                        val decor = act.window.decorView
+                        snap?.capture(Rect(0, 0, decor.width, decor.height))
+                        arrange(root.width - root.paddingLeft - root.paddingRight, true)
+                    }
+                }
+            }
+        }
+    }
+
     private fun morphStep(f: Float) {
         val w = card.width; val h = card.height
         val bh = barRect?.height() ?: h
@@ -498,7 +542,8 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
             decorView.setOnApplyWindowInsetsListener { view, ins ->
                 val compat = WindowInsetsCompat.toWindowInsetsCompat(ins, view)
                 val nb = compat.getInsets(WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.ime())
-                root.setPadding(0, compat.getInsets(WindowInsetsCompat.Type.statusBars()).top, 0, nb.bottom)
+                val safe = compat.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+                root.setPadding(safe.left, safe.top, safe.right, nb.bottom)
                 ins
             }
             androidx.core.view.WindowInsetsControllerCompat(this, decorView).apply {
@@ -515,6 +560,7 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
         }
         card.alpha = 0f
         if (barRect != null) card.post {
+            if (barRect == null || closing) return@post
             val loc = IntArray(2); card.getLocationOnScreen(loc)
             baseTy = (barRect!!.bottom - (loc[1] + card.height)).toFloat()
             card.translationY = baseTy
@@ -1063,3 +1109,12 @@ fun TextView.swapText(t: CharSequence) {
 
 @Suppress("unused")
 private fun absf(x: Float) = abs(x)
+
+internal fun View.rotateIn(wide: Boolean) {
+    animate().cancel()
+    alpha = 0.35f
+    translationX = if (wide) dp(24).toFloat() else 0f
+    translationY = if (wide) 0f else dp(20).toFloat()
+    animate().alpha(1f).translationX(0f).translationY(0f).setDuration(580)
+        .setInterpolator(PathInterpolator(0.2f, 0f, 0.2f, 1f)).start()
+}

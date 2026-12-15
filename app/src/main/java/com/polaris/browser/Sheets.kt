@@ -117,9 +117,10 @@ fun MainActivity.showMenu() {
     }
     row(Ic.TUNE, "Настройки") { startActivity(Intent(this, SettingsActivity::class.java)) }
 
-    val h = (resources.displayMetrics.heightPixels * 0.68f).toInt()
     origContent.addView(sc, lp(MATCH, WRAP))
-    sc.post { if (sc.height > h) sc.layoutParams = sc.layoutParams.apply { height = h } }
+    s.adaptive(menu = true) { wide ->
+        sc.layoutParams = lp(MATCH, if (wide) WRAP else (resources.displayMetrics.heightPixels * 0.68f).toInt())
+    }
     s.show()
 }
 
@@ -148,8 +149,7 @@ fun MainActivity.showTabs() {
     }
     val bNormal = segBtn("Вкладки", false)
     val bInc = segBtn("Инкогнито", true)
-    seg.addView(bNormal, lp(0, dp(36), 1f))
-    seg.addView(bInc, lp(0, dp(36), 1f))
+    var wide = false
 
     render = {
         listOf(bNormal to false, bInc to true).forEach { (b, inc) ->
@@ -165,8 +165,8 @@ fun MainActivity.showTabs() {
                 gravity = Gravity.CENTER; maxLines = 3; setPadding(0, dp(60), 0, 0)
             }, lp(MATCH, WRAP))
         }
-        val cardW = (resources.displayMetrics.widthPixels - dp(16 + 28 + 12)) / 2
-        val cardH = (cardW * 1.35f).toInt()
+        val cardW = ((scroll.width - dp(12)) / 2).coerceAtLeast(1)
+        val cardH = if (wide) scroll.height.coerceAtLeast(dp(128)) else (cardW * 1.35f).toInt()
         list.chunked(2).forEach { pair ->
             val row = hbox(this).apply { gravity = Gravity.TOP }
             pair.forEachIndexed { i, tab ->
@@ -232,15 +232,12 @@ fun MainActivity.showTabs() {
         }
     }
 
-    s.content.addView(seg, lp(MATCH, WRAP).apply { bottomMargin = dp(12) })
-    s.content.addView(scroll, lp(MATCH, 0, 1f))
-
     val bottom = hbox(this).apply { setPadding(0, dp(10), 0, 0) }
     fun pill(text: String, primary: Boolean, on: () -> Unit) = TextView(this).apply {
         this.text = text; gravity = Gravity.CENTER
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        setTextColor(if (primary) Color.WHITE else p.text)
+        setTextColor(if (primary) Color.BLACK else p.text)
         background = ripple(this@showTabs, rounded(this@showTabs, if (primary) p.accent else p.field, 22f), 22f)
         setOnClickListener { on() }
     }
@@ -248,8 +245,46 @@ fun MainActivity.showTabs() {
         s.dismiss(); closeAll(showInc)
     }, lp(0, dp(46), 1f).apply { marginEnd = dp(10) })
     bottom.addView(pill("+  Новая", true) { s.dismiss(); newTab(null, showInc) }, lp(0, dp(46), 1.3f))
-    s.content.addView(bottom, lp(MATCH, WRAP))
-    render()
+    val rail = vbox(this)
+    scroll.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, oright, ob ->
+        if (r-l != oright-ol || b-t != ob-ot) {
+            render()
+            animateCards = false
+        }
+    }
+    s.adaptive(menu = false) { landscape ->
+        wide = landscape
+        s.content.removeAllViews()
+        (rail.parent as? ViewGroup)?.removeView(rail)
+        rail.removeAllViews()
+        seg.removeAllViews()
+        val axis = if (wide) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        seg.orientation = axis
+        bottom.orientation = axis
+        for (button in listOf(bNormal, bInc)) {
+            seg.addView(button, if (wide) lp(MATCH, dp(40)) else lp(0, dp(36), 1f))
+        }
+        for (i in 0..1) {
+            bottom.getChildAt(i).layoutParams = if (wide) lp(MATCH, dp(44)).apply {
+                topMargin = if (i == 1) dp(6) else 0
+            } else lp(0, dp(46), if (i == 0) 1f else 1.3f).apply {
+                marginEnd = if (i == 0) dp(10) else 0
+            }
+        }
+        s.content.orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        if (wide) {
+            rail.addView(seg, lp(MATCH, WRAP))
+            rail.addView(Space(this), lp(MATCH, 0, 1f))
+            rail.addView(bottom, lp(MATCH, WRAP))
+            s.content.addView(ScrollView(this).apply { addView(rail); isFillViewport = true },
+                lp(dp(156), MATCH).apply { marginEnd = dp(14) })
+            s.content.addView(scroll, lp(0, MATCH, 1f))
+        } else {
+            s.content.addView(seg, lp(MATCH, WRAP).apply { bottomMargin = dp(12) })
+            s.content.addView(scroll, lp(MATCH, 0, 1f))
+            s.content.addView(bottom, lp(MATCH, WRAP))
+        }
+    }
     s.show()
 }
 

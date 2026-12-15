@@ -385,6 +385,9 @@ class MainActivity : Activity() {
         if (splitBar != useIslands() && ::glassBar.isInitialized) {
             if (barMode == 1) setBarMode(0)
             buildBar()
+            with(glassBar.content) {
+                for (i in 0 until childCount) getChildAt(i).rotateIn(splitBar)
+            }
         }
         main.post { placeBar() }
     }
