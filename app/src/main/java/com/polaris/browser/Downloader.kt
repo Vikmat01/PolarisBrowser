@@ -13,6 +13,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.provider.MediaStore
+import androidx.core.net.toUri
 import java.io.OutputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -60,7 +61,7 @@ object Downloader {
         val resolver = ctx.applicationContext.contentResolver
         pool.execute {
             for ((id, raw) in rows) try {
-                val uri = raw?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
+                val uri = raw?.takeIf { it.isNotBlank() }?.toUri()
                 var size = 0L
                 val pending = uri?.let {
                     resolver.query(it, arrayOf(MediaStore.Downloads.IS_PENDING, MediaStore.Downloads.SIZE),

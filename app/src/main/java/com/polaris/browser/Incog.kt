@@ -39,6 +39,7 @@ object Incog {
     }
 
     private fun delete(name: String) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) return
         runCatching { ProfileStore.getInstance().deleteProfile(name) }
     }
 
