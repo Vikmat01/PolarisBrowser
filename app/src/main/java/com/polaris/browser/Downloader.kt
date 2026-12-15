@@ -13,8 +13,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.provider.MediaStore
-import java.net.HttpURLConnection
-import java.net.URL
+import java.io.OutputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
@@ -32,10 +31,11 @@ object Downloader {
         val headers: Map<String, String>, val record: Boolean,
     ) {
         @Volatile var state = QUEUED
-        @Volatile var done = 0L
-        @Volatile var total = -1L
+        internal val transfer = DownloadTransfer()
+        val done get() = transfer.done
+        val total get() = transfer.total
         @Volatile var uri: Uri? = null
-        @Volatile var cancelled = false
+        val cancelled get() = transfer.cancelled
         @Volatile var error = ""
     }
 
@@ -57,81 +57,56 @@ object Downloader {
         return id
     }
 
-    fun cancel(id: Long) { jobs[id]?.cancelled = true }
+    private val disconnects = Executors.newSingleThreadExecutor()
+
+    fun cancel(id: Long) {
+        val job = jobs[id] ?: return
+        if (job.state == FAILED || job.state == DONE) {
+            jobs.remove(id, job)
+            return
+        }
+        job.transfer.cancel()?.let { c -> disconnects.execute { runCatching { c.disconnect() } } }
+    }
 
     private fun run(ctx: Context, db: Db?, j: Job) {
-        var attempt = 0
-        while (!j.cancelled) {
-            try {
-                j.state = RUNNING
-                fetch(ctx, j)
-                if (j.cancelled) break
-                j.state = DONE
-                db?.finishDownload(j.id, j.name, j.mime, j.total.coerceAtLeast(j.done), j.uri.toString(), DONE)
-                notifyDone(ctx, j)
-                break
-            } catch (e: Exception) {
-                if (j.cancelled) break
-                attempt++
-                if (attempt > 5 || e is HttpError) {
-                    j.state = FAILED
-                    j.error = (e as? HttpError)?.message ?: "Нет соединения"
-                    db?.finishDownload(j.id, j.name, j.mime, j.total, j.uri?.toString() ?: "", FAILED)
-                    notifyFailed(ctx, j)
-                    break
-                }
-                j.state = RETRYING
-                try { Thread.sleep(1500L * attempt) } catch (_: InterruptedException) {}
-            }
-        }
-        if (j.cancelled) {
-            j.uri?.let { try { ctx.contentResolver.delete(it, null, null) } catch (_: Exception) {} }
-            jobs.remove(j.id)
-        }
-        DownloadService.ping(ctx)
-    }
-
-    private class HttpError(msg: String) : Exception(msg)
-
-    private fun open(j: Job, from: Long): HttpURLConnection {
-        var url = URL(j.url)
-        var trusted = true
-        repeat(10) {
-            val c = url.openConnection() as HttpURLConnection
-            c.instanceFollowRedirects = false
-            c.connectTimeout = 20_000; c.readTimeout = 30_000
-            j.headers.forEach { (k, v) -> if (SecurityPolicy.allowHeader(k, trusted)) c.setRequestProperty(k, v) }
-            c.setRequestProperty("Accept-Encoding", "identity")
-            if (from > 0) c.setRequestProperty("Range", "bytes=$from-")
-            val code = c.responseCode
-            if (code in 300..399) {
-                val loc = c.getHeaderField("Location") ?: throw HttpError("Ошибка сервера ($code)")
-                c.disconnect()
-                val next = URL(url, loc)
-                require(next.protocol in setOf("http", "https") && next.userInfo == null)
-                trusted = trusted && SecurityPolicy.sameOrigin(url, next)
-                url = next
-                return@repeat
-            }
-            if (code == 416 && from > 0) { c.disconnect(); return open(j, 0) }
-            if (code >= 400) { c.disconnect(); throw HttpError("Ошибка сервера ($code)") }
-            return c
-        }
-        throw HttpError("Слишком много перенаправлений")
-    }
-
-    private fun fetch(ctx: Context, j: Job) {
-        val resume = j.uri != null && j.done > 0
-        val c = open(j, if (resume) j.done else 0)
         try {
-            val partial = c.responseCode == 206
-            if (!partial) j.done = 0
-            val len = c.getHeaderField("Content-Length")?.toLongOrNull() ?: -1
-            j.total = if (len < 0) -1 else if (partial) j.done + len else len
-            if (j.mime.isEmpty() || j.mime == "application/octet-stream") {
-                c.contentType?.substringBefore(';')?.trim()?.takeIf { it.isNotEmpty() && it != "application/octet-stream" }?.let { j.mime = it }
+            var last = 0L
+            j.transfer.run(j.url, j.headers, PendingDownload(ctx, j),
+                state = { retry -> j.state = if (retry) RETRYING else RUNNING },
+                progress = {
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (now - last > 700) { last = now; DownloadService.ping(ctx) }
+                })
+            // Neither a notification nor a history failure may restart a completed transfer.
+            j.state = DONE
+            runCatching { db?.finishDownload(j.id, j.name, j.mime, j.total, j.uri.toString(), DONE) }
+            runCatching { notifyDone(ctx, j) }
+        } catch (e: Exception) {
+            if (j.cancelled && j.uri == null) {
+                jobs.remove(j.id, j)
+                runCatching { db?.deleteDownload(j.id) }
+            } else {
+                j.error = (e as? DownloadFailure)?.message ?: "Не удалось получить файл целиком"
+                j.state = FAILED
+                runCatching { db?.finishDownload(j.id, j.name, j.mime, j.total, "", FAILED) }
+                runCatching { notifyFailed(ctx, j) }
             }
-            val cr = ctx.contentResolver
+        } finally {
+            DownloadService.ping(ctx)
+        }
+    }
+
+    private class PendingDownload(ctx: Context, private val j: Job) : DownloadTarget {
+        private val cr = ctx.contentResolver
+
+        override fun size(): Long = j.uri?.let { uri ->
+            cr.openFileDescriptor(uri, "r")?.use { it.statSize }
+        } ?: -1L
+
+        override fun open(append: Boolean, mime: String?): OutputStream {
+            if (j.mime.isEmpty() || j.mime == "application/octet-stream") {
+                mime?.substringBefore(';')?.trim()?.takeIf { it.isNotEmpty() }?.let { j.mime = it }
+            }
             if (j.uri == null) {
                 val cv = ContentValues().apply {
                     put(MediaStore.Downloads.DISPLAY_NAME, j.name)
@@ -139,7 +114,7 @@ object Downloader {
                     put(MediaStore.Downloads.RELATIVE_PATH, "Download/")
                     put(MediaStore.Downloads.IS_PENDING, 1)
                 }
-                j.uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv) ?: throw HttpError("Нет доступа к папке «Загрузки»")
+                j.uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv) ?: throw DownloadFailure("Нет доступа к папке «Загрузки»")
                 // the system may have renamed it ("file (1).apk")
                 try {
                     cr.query(j.uri!!, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)?.use { q ->
@@ -147,26 +122,30 @@ object Downloader {
                     }
                 } catch (_: Exception) {}
             }
-            val out = cr.openOutputStream(j.uri!!, if (partial) "wa" else "wt") ?: throw HttpError("Не удалось записать файл")
-            out.use { o ->
-                c.inputStream.use { inp ->
-                    val buf = ByteArray(64 * 1024)
-                    var last = 0L
-                    while (true) {
-                        if (j.cancelled) return
-                        val n = inp.read(buf)
-                        if (n < 0) break
-                        o.write(buf, 0, n)
-                        j.done += n
-                        val now = System.currentTimeMillis()
-                        if (now - last > 700) { last = now; DownloadService.ping(ctx) }
+            return cr.openOutputStream(j.uri!!, if (append) "wa" else "wt")
+                ?: throw DownloadFailure("Не удалось записать файл")
+        }
+
+        override fun publish() {
+            val values = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
+            if (cr.update(j.uri!!, values, null, null) != 1)
+                throw DownloadFailure("Не удалось сохранить файл")
+        }
+
+        override fun discard() {
+            val uri = j.uri ?: return
+            repeat(3) {
+                try {
+                    if (cr.delete(uri, null, null) > 0) {
+                        j.uri = null
+                        return
                     }
-                }
+                } catch (_: java.io.FileNotFoundException) {
+                    j.uri = null
+                    return
+                } catch (_: Exception) { /* retry a transient provider failure */ }
             }
-            if (j.total > 0 && j.done < j.total) throw java.io.IOException("short read")
-            cr.update(j.uri!!, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
-        } finally {
-            c.disconnect()
+            throw DownloadFailure("Не удалось удалить незавершённый файл")
         }
     }
 

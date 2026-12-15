@@ -197,7 +197,7 @@ class MainActivity : Activity() {
 
     override fun onPictureInPictureModeChanged(inPip: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(inPip, newConfig)
-        if (inPip) videoControls?.conceal(true) else videoControls?.reveal()
+        videoControls?.conceal(true)
         if (!inPip && lifecycleStopped) cur?.web?.evaluateJavascript("document.querySelectorAll('video').forEach(v=>v.pause())", null)
     }
 
@@ -385,6 +385,9 @@ class MainActivity : Activity() {
         if (splitBar != useIslands() && ::glassBar.isInitialized) {
             if (barMode == 1) setBarMode(0)
             buildBar()
+            with(glassBar.content) {
+                for (i in 0 until childCount) getChildAt(i).rotateIn(splitBar)
+            }
         }
         main.post { placeBar() }
     }
@@ -1086,7 +1089,6 @@ class MainActivity : Activity() {
         f.alpha = 0f; f.animate().alpha(1f).setDuration(200).start()
         buildVideoControls(f)
         f.bringIndicatorToFront()
-        f.onAnyTouch = { videoControls?.reveal() }
         val c = WindowInsetsControllerCompat(window, window.decorView)
         c.hide(WindowInsetsCompat.Type.systemBars())
         c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -1130,7 +1132,13 @@ class MainActivity : Activity() {
             pip = { enterPip() })
         videoControls = controls
         f.addView(controls, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
-        controls.reveal()
+        controls.conceal(true)
+        controls.webOverlay = true
+        f.webTools = controls
+        if (!prefs.sp.getBoolean("videoPullHint", false) && cur?.incognito == false) {
+            toast(this, "Панель Polaris — потяните вниз по центру верхней трети видео")
+            prefs.sp.edit().putBoolean("videoPullHint", true).apply()
+        }
     }
 
     private fun fmtSpeed(s: Float) = (if (s == s.toInt().toFloat()) s.toInt().toString() else s.toString().trimEnd('0')) + "×"

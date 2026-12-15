@@ -100,6 +100,16 @@ internal class VideoTools(
         addView(tools)
     }
 
+    var webOverlay = false
+
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        val handled = super.dispatchTouchEvent(event)
+        if (webOverlay && event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+            if (handled) reveal() else conceal(true)
+        }
+        return handled
+    }
+
     fun reveal() {
         if (act.isInPictureInPictureMode) return
         removeCallbacks(timeout)
