@@ -52,10 +52,17 @@ open class VideoFrame(val act: Activity) : FrameLayout(act) {
 
     fun bringIndicatorToFront() { indicator.bringToFront() }
 
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+        // Hit-test first: a tap on an invisible button must reach the video.
+        val handled = super.dispatchTouchEvent(e)
+        if (e.actionMasked == MotionEvent.ACTION_DOWN || e.actionMasked == MotionEvent.ACTION_UP)
+            onAnyTouch?.invoke()
+        return handled
+    }
+
     override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                onAnyTouch?.invoke()
                 downX = e.x; downY = e.y; dragging = false
                 zone = when {
                     e.y > height * (1 - excludeBottomFraction) || e.y < height * 0.1f -> 0

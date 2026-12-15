@@ -62,7 +62,7 @@ class PlayerActivity : Activity() {
     private var player: ExoPlayer? = null
     private lateinit var pv: PlayerView
     private lateinit var frame: VideoFrame
-    private lateinit var top: android.widget.LinearLayout
+    private lateinit var top: VideoTools
     private lateinit var speedLbl: TextView
     private lateinit var prefs: Prefs
     private var aspect = Rational(16, 9)
@@ -83,37 +83,23 @@ class PlayerActivity : Activity() {
         frame.excludeBottomFraction = 0.22f
         pv = PlayerView(this).apply {
             setShowNextButton(false); setShowPreviousButton(false)
-            controllerShowTimeoutMs = 3000
+            controllerShowTimeoutMs = VideoTools.TIMEOUT
             setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS)
-            setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v -> this@PlayerActivity.top.visibility = v })
         }
         frame.addView(pv, 0, FrameLayout.LayoutParams(MATCH, MATCH))
-
-        val pd = Palette.DARK
-        top = hbox(this).apply {
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-        }
-        top.addView(iconButton(this, Ic.BACK, 44, 22, Color.WHITE) { finish() })
-        top.addView(label(this, intent.getStringExtra("title")?.takeIf { it.isNotBlank() } ?: (intent.data?.lastPathSegment ?: "Видео"),
-            15f, Color.WHITE, true).apply { maxLines = 1; setShadowLayer(4f, 0f, 1f, Color.BLACK) }, lp(0, WRAP, 1f))
-        val tools = hbox(this).apply {
-            background = glass(this@PlayerActivity, 22f, pd, tint = 0x99101420.toInt())
-            setPadding(dp(4), 0, dp(4), 0)
-        }
-        speedLbl = label(this, fmt(prefs.playerSpeed), 14f, Color.WHITE, true).apply {
-            gravity = Gravity.CENTER; setPadding(dp(12), 0, dp(12), 0)
-            background = ripple(this@PlayerActivity, null, 20f)
-            setOnClickListener { cycleSpeed() }
-        }
-        tools.addView(speedLbl, lp(WRAP, dp(40)))
-        tools.addView(iconButton(this, Ic.DESKTOP, 40, 20, Color.WHITE) { cycleResize() })
-        tools.addView(iconButton(this, Ic.ROTATE, 40, 20, Color.WHITE) {
-            requestedOrientation = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
-                ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        top = VideoTools(this, fmt(prefs.playerSpeed), close = { finish() },
+            speed = { cycleSpeed() }, resize = { cycleResize() }, pip = { pip() },
+            rotate = {
+                requestedOrientation = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
+                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            })
+        speedLbl = top.speedLabel
+        pv.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { visibility ->
+            if (visibility == View.VISIBLE) top.reveal() else top.conceal(isInPictureInPictureMode)
         })
-        tools.addView(iconButton(this, Ic.PIP, 40, 20, Color.WHITE) { pip() })
-        top.addView(tools)
+        frame.onAnyTouch = { if (pv.isControllerFullyVisible) top.reveal() }
         frame.addView(top, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
+        top.reveal()
         frame.bringIndicatorToFront()
 
         val gd = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
@@ -132,12 +118,6 @@ class PlayerActivity : Activity() {
         pv.setOnTouchListener { v, e -> gd.onTouchEvent(e); false }
 
         setContentView(frame)
-        frame.setOnApplyWindowInsetsListener { view, ins ->
-            val compat = WindowInsetsCompat.toWindowInsetsCompat(ins, view)
-            val c = compat.getInsets(WindowInsetsCompat.Type.displayCutout())
-            top.setPadding(dp(8) + c.left, dp(8) + c.top, dp(8) + c.right, dp(8))
-            ins
-        }
         startPlayer(intent)
     }
 
@@ -246,7 +226,7 @@ class PlayerActivity : Activity() {
     override fun onPictureInPictureModeChanged(inPip: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(inPip, newConfig)
         pv.useController = !inPip
-        top.visibility = if (inPip) View.GONE else View.VISIBLE
+        if (inPip) top.conceal(true) else { pv.showController(); top.reveal() }
     }
 
     override fun onStop() {

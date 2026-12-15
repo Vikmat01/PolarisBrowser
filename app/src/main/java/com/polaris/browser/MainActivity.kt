@@ -113,7 +113,7 @@ class MainActivity : Activity() {
     // video
     internal var videoFrame: VideoFrame? = null
     private var videoCallback: WebChromeClient.CustomViewCallback? = null
-    private var videoControls: LinearLayout? = null
+    private var videoControls: VideoTools? = null
     private var videoSize = Rational(16, 9)
     private var speedIdx = 0
     private val speeds = floatArrayOf(1f, 1.25f, 1.5f, 1.75f, 2f, 0.5f, 0.75f)
@@ -197,7 +197,7 @@ class MainActivity : Activity() {
 
     override fun onPictureInPictureModeChanged(inPip: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(inPip, newConfig)
-        videoControls?.visibility = if (inPip) View.GONE else View.VISIBLE
+        if (inPip) videoControls?.conceal(true) else videoControls?.reveal()
         if (!inPip && lifecycleStopped) cur?.web?.evaluateJavascript("document.querySelectorAll('video').forEach(v=>v.pause())", null)
     }
 
@@ -349,6 +349,8 @@ class MainActivity : Activity() {
 
         root.setOnApplyWindowInsetsListener { _, ins ->
             val wi = WindowInsetsCompat.toWindowInsetsCompat(ins)
+            val sides = wi.getInsets(WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.navigationBars())
+            sideInset = maxOf(sides.left, sides.right)
             statusTop = wi.getInsets(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout()).top
             navBottom = wi.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
             imeBottom = wi.getInsets(WindowInsetsCompat.Type.ime()).bottom
@@ -371,12 +373,19 @@ class MainActivity : Activity() {
             intArrayOf((a and 0x00FFFFFF) or 0x66000000, a, Color.WHITE and 0xCCFFFFFF.toInt())).apply { cornerRadius = dp(2).toFloat() }
     }
 
+    private var splitBar = false
+    private var sideInset = 0
+
     private fun placeBar() {
-        if (::glassBar.isInitialized) glassBar.place(navBottom + dp(10), dp(12))
+        if (::glassBar.isInitialized) glassBar.place(navBottom + dp(10), dp(12) + if (splitBar) sideInset else 0)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        if (splitBar != useIslands() && ::glassBar.isInitialized) {
+            if (barMode == 1) setBarMode(0)
+            buildBar()
+        }
         main.post { placeBar() }
     }
 
@@ -398,14 +407,22 @@ class MainActivity : Activity() {
         placeBar()
     }
 
+    private fun useIslands() = resources.configuration.run {
+        orientation == Configuration.ORIENTATION_LANDSCAPE && screenWidthDp >= 480
+    }
+
     private fun buildBar() {
+        splitBar = useIslands()
+        glassBar.layoutIslands(splitBar)
+        val size = if (splitBar) 42 else 50
+        val glyph = if (splitBar) 18 else 22
         glassBar.content.removeAllViews()
         barIncognito = null
         lastCount = -1
         bar = hbox(this).apply { setPadding(dp(7), dp(7), dp(7), dp(7)) }
-        backBtn = iconButton(this, Ic.BACK, 50, 22) { onBackPressed() }
+        backBtn = iconButton(this, Ic.BACK, size, glyph) { onBackPressed() }
         backBtn.setOnLongClickListener { showHistoryStack(); true }
-        bar.addView(backBtn)
+        if (!splitBar) bar.addView(backBtn)
 
         val addr = hbox(this).apply {
             background = ripple(this@MainActivity, rounded(this@MainActivity, p.field, 22f), 22f)
@@ -420,11 +437,11 @@ class MainActivity : Activity() {
             setPadding(dp(1), dp(1), dp(1), dp(1))
         }
         addr.addView(addrIcon, lp(dp(20), dp(20)).apply { marginEnd = dp(10) })
-        addrText = label(this, "", 15.5f, p.text, true).apply { maxLines = 1; gravity = Gravity.CENTER_VERTICAL }
+        addrText = label(this, "", if (splitBar) 14f else 15.5f, p.text, true).apply { maxLines = 1; gravity = Gravity.CENTER_VERTICAL }
         addr.addView(addrText, lp(0, MATCH, 1f))
         readerBtn = iconButton(this, Ic.READER, 36, 20, p.accent) { openReader() }.apply { visibility = View.GONE }
         addr.addView(readerBtn)
-        bar.addView(addr, lp(0, dp(50), 1f).apply { marginStart = dp(6); marginEnd = dp(6) })
+        if (!splitBar) bar.addView(addr, lp(0, dp(50), 1f).apply { marginStart = dp(6); marginEnd = dp(6) })
 
         tabsCount = TextView(this).apply {
             gravity = Gravity.CENTER
@@ -442,11 +459,17 @@ class MainActivity : Activity() {
         }
         tabsBtn = tc
         tc.addView(tabsCount, FrameLayout.LayoutParams(dp(23), dp(23), Gravity.CENTER))
-        bar.addView(tc, lp(dp(50), dp(50)).apply { marginEnd = dp(6) })
-        moreBtn = iconButton(this, Ic.MORE, 50, 22) { showMenu() }
+        if (splitBar) bar.setPadding(0, 0, 0, 0)
+        bar.addView(tc, lp(dp(size), dp(size)).apply { if (!splitBar) marginEnd = dp(6) })
+        moreBtn = iconButton(this, Ic.MORE, size, glyph) { showMenu() }
         bar.addView(moreBtn)
 
-        glassBar.content.addView(bar, FrameLayout.LayoutParams(MATCH, WRAP))
+        if (splitBar) {
+            val h = dp(size)
+            glassBar.content.addView(backBtn, FrameLayout.LayoutParams(h, h, Gravity.START))
+            glassBar.content.addView(addr, FrameLayout.LayoutParams(WRAP, h, Gravity.CENTER))
+            glassBar.content.addView(bar, FrameLayout.LayoutParams(WRAP, h, Gravity.END))
+        } else glassBar.content.addView(bar, FrameLayout.LayoutParams(MATCH, WRAP))
         glassBar.setStyle(p, false)
         updateChrome()
     }
@@ -478,11 +501,17 @@ class MainActivity : Activity() {
             (tabsCount.background as GradientDrawable).setStroke(dp(2), fg)
             tabsCount.setTextColor(fg)
             addrField.background = ripple(this, glassBar.fieldLens(addrField, p, t.incognito)
-                ?: rounded(this, if (t.incognito) 0x26FFFFFF else p.field, 25f), 25f)
+                ?: rounded(this, if (splitBar) p.glassStrong else if (t.incognito) 0x26FFFFFF else p.field, 25f), 25f)
             // round matte backings under the bar icons
-            for (v in listOf<View>(backBtn, tabsBtn, moreBtn)) {
+            if (splitBar) {
+                bar.background = glassBar.fieldLens(bar, p, t.incognito, 21f)
+                    ?: glass(this, 21f, p, strong = true)
+                tabsBtn.background = ripple(this, null, 21f)
+                moreBtn.background = ripple(this, null, 21f)
+            }
+            for (v in if (splitBar) listOf(backBtn) else listOf<View>(backBtn, tabsBtn, moreBtn)) {
                 v.background = ripple(this, glassBar.fieldLens(v, p, t.incognito, 25f)
-                    ?: rounded(this, if (t.incognito) 0x26FFFFFF else p.field, 25f), 25f)
+                    ?: rounded(this, if (splitBar) p.glassStrong else if (t.incognito) 0x26FFFFFF else p.field, 25f), 25f)
             }
             for (i in 0 until bar.childCount) {
                 ((bar.getChildAt(i) as? ImageView)?.drawable as? IconDrawable)?.tint(fg)
@@ -1057,7 +1086,7 @@ class MainActivity : Activity() {
         f.alpha = 0f; f.animate().alpha(1f).setDuration(200).start()
         buildVideoControls(f)
         f.bringIndicatorToFront()
-        f.onAnyTouch = { flashControls() }
+        f.onAnyTouch = { videoControls?.reveal() }
         val c = WindowInsetsControllerCompat(window, window.decorView)
         c.hide(WindowInsetsCompat.Type.systemBars())
         c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -1084,46 +1113,24 @@ class MainActivity : Activity() {
     }
 
     private fun buildVideoControls(f: VideoFrame) {
-        val pd = Palette.DARK
-        val box = hbox(this).apply {
-            background = glass(this@MainActivity, 24f, pd, tint = 0x99101420.toInt())
-            setPadding(dp(4), dp(2), dp(4), dp(2))
-            elevation = dp(4).toFloat()
-        }
-        val speedLbl = label(this, "1×", 14f, Color.WHITE, true).apply {
-            gravity = Gravity.CENTER
-            setPadding(dp(12), 0, dp(12), 0)
-            background = ripple(this@MainActivity, null, 20f)
-        }
-        speedLbl.setOnClickListener {
-            speedIdx = (speedIdx + 1) % speeds.size
-            val sp = speeds[speedIdx]
-            speedLbl.text = fmtSpeed(sp)
-            setVideoSpeed(sp)
-            f.show(VideoFrame.SPEED, fmtSpeed(sp))
-            main.postDelayed({ f.indicator.visibility = View.GONE }, 700)
-        }
-        box.addView(speedLbl, lp(WRAP, dp(40)))
-        box.addView(iconButton(this, Ic.ROTATE, 40, 20, Color.WHITE) {
-            requestedOrientation = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
-                ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        })
-        box.addView(iconButton(this, Ic.PIP, 40, 20, Color.WHITE) { enterPip() })
-        box.addView(iconButton(this, Ic.CLOSE, 40, 20, Color.WHITE) { videoCallback?.onCustomViewHidden() ?: hideVideo() })
-        f.addView(box, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END).apply {
-            setMargins(dp(16), dp(16), dp(16), dp(16))
-        })
-        videoControls = box
-        flashControls()
-    }
-
-    private val hideControls = Runnable { videoControls?.animate()?.alpha(0f)?.setDuration(300)?.start() }
-
-    private fun flashControls() {
-        val v = videoControls ?: return
-        v.animate().alpha(1f).setDuration(150).start()
-        main.removeCallbacks(hideControls)
-        main.postDelayed(hideControls, 3000)
+        val controls = VideoTools(this, "1×",
+            close = { videoCallback?.onCustomViewHidden() ?: hideVideo() },
+            speed = {
+                speedIdx = (speedIdx + 1) % speeds.size
+                val sp = speeds[speedIdx]
+                videoControls?.speedLabel?.text = fmtSpeed(sp)
+                setVideoSpeed(sp)
+                f.show(VideoFrame.SPEED, fmtSpeed(sp))
+                main.postDelayed({ f.indicator.visibility = View.GONE }, 700)
+            },
+            rotate = {
+                requestedOrientation = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
+                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            },
+            pip = { enterPip() })
+        videoControls = controls
+        f.addView(controls, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
+        controls.reveal()
     }
 
     private fun fmtSpeed(s: Float) = (if (s == s.toInt().toFloat()) s.toInt().toString() else s.toString().trimEnd('0')) + "×"
@@ -1137,7 +1144,7 @@ class MainActivity : Activity() {
 
     internal fun hideVideo() {
         val f = videoFrame ?: return
-        main.removeCallbacks(hideControls)
+        videoControls?.conceal(true)
         f.resetBrightness()
         root.removeView(f)
         f.removeAllViews()

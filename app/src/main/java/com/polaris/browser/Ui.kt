@@ -266,6 +266,17 @@ class LiquidFrame(ctx: Context, private val jelly: Boolean = false) : FrameLayou
      */
     var shape: Drawable? = null
         set(v) { field?.callback = null; field = v; v?.callback = this; setWillNotDraw(v == null && background == null); invalidate() }
+    var islands = false
+    var showShape = true
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (islands && childCount == 3) {
+            val width = MeasureSpec.getSize(widthMeasureSpec)
+            getChildAt(1).layoutParams.width = islandAddressWidth(width, context.density)
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
     var shapeW = Float.MAX_VALUE
     var shapeH = Float.MAX_VALUE
     /** Horizontal offset of the capsule's centre from the frame's centre. */
@@ -284,7 +295,7 @@ class LiquidFrame(ctx: Context, private val jelly: Boolean = false) : FrameLayou
     }
 
     override fun draw(c: Canvas) {
-        shape?.let { it.bounds = shapeBounds(); it.draw(c) }
+        if (showShape) shape?.let { it.bounds = shapeBounds(); it.draw(c) }
         super.draw(c)
     }
 
@@ -631,6 +642,13 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
                     val y = e.y - content.top - content.translationY
                     val slack = act.dp(6)
                     if (x < r.left - slack || x > r.right + slack || y < r.top - slack) forwarding = true
+                } else if (content.islands) {
+                    val x = e.x - content.left
+                    val y = e.y - content.top
+                    forwarding = (0 until content.childCount).none {
+                        val v = content.getChildAt(it)
+                        x >= v.left && x < v.right && y >= v.top && y < v.bottom
+                    }
                 }
             }
             if (forwarding) {
@@ -774,6 +792,22 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
         setStyle(Palette.cur, false)
     }
 
+    fun layoutIslands(split: Boolean) {
+        if (content.islands != split) {
+            miniAnim?.cancel()
+            mini = false
+            miniF = 0f
+            content.shapeW = Float.MAX_VALUE
+            content.shapeH = Float.MAX_VALUE
+            content.shapeX = 0f
+            content.layoutParams.height = WRAP
+            miniLabel.visibility = View.GONE
+            ring.alpha = 0f
+        }
+        content.islands = split
+        content.showShape = !split || mini
+    }
+
     fun setStyle(p: Palette, incognito: Boolean) {
         Incog.secure(window, incognito)
         if (Lens.supported && Build.VERSION.SDK_INT >= 33) {
@@ -796,11 +830,12 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
             ld.invalidateSelf()
             return
         }
-        val blur = blurAvailable(act)
+        val blur = !content.islands && blurAvailable(act)
         fill.setColor(if (incognito) (if (blur) 0xB01E2229.toInt() else 0xF01E2229.toInt()) else if (blur) p.glass else p.glassStrong)
+        if (content.islands) fill.setColor(Color.TRANSPARENT)
         window?.let { w -> if (Build.VERSION.SDK_INT >= 31) w.setBackgroundBlurRadius(if (blur) act.dp(26) else 0) }
         content.background = null
-        content.shape = GlassDrawable(act.dp(radiusDp).toFloat(), Color.TRANSPARENT, p.dark || incognito, act.density,
+        content.shape = GlassDrawable(act.dp(radiusDp).toFloat(), if (content.islands) p.glassStrong else Color.TRANSPARENT, p.dark || incognito, act.density,
             Palette.mix(0xFFFFFF, p.accent and 0xFFFFFF, 0.35f))
     }
 
@@ -909,6 +944,7 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
 
     private fun styleStep() {
         // buttons only while the capsule is still/again wide enough to hold them
+        content.showShape = !content.islands || miniF > 0.45f
         val rowA = ((0.5f - miniF) / 0.4f).coerceIn(0f, 1f)
         for (i in 0 until content.childCount) content.getChildAt(i).alpha = rowA
         val m = ((miniF - 0.45f) / 0.55f).coerceIn(0f, 1f)
@@ -948,7 +984,7 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
 
     /** Screen rect of the capsule, or null while the bar is hidden / not laid out. */
     fun capsuleRect(): Rect? {
-        if (hidden || mini || !isShowing || content.width == 0) return null
+        if (content.islands || hidden || mini || !isShowing || content.width == 0) return null
         val l = IntArray(2); content.getLocationOnScreen(l)
         return Rect(l[0], l[1], l[0] + content.width, l[1] + content.height)
     }

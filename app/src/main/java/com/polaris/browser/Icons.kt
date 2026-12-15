@@ -5,7 +5,7 @@ import android.graphics.drawable.Drawable
 import androidx.core.graphics.PathParser
 
 /** Vector icon from Material path data (24x24 viewport). */
-class IconDrawable(pathData: String, color: Int) : Drawable() {
+class IconDrawable(pathData: String, color: Int, private val line: Float = 0f) : Drawable() {
     private val path = PathParser.createPathFromPathData(pathData)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color; style = Paint.Style.FILL }
     private val m = Matrix()
@@ -16,6 +16,12 @@ class IconDrawable(pathData: String, color: Int) : Drawable() {
         m.reset(); m.setScale(s, s)
         m.postTranslate(b.left + (b.width() - 24 * s) / 2, b.top + (b.height() - 24 * s) / 2)
         path.transform(m, dst)
+        if (line > 0f) {
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = line * s
+            paint.strokeCap = Paint.Cap.ROUND
+            paint.strokeJoin = Paint.Join.ROUND
+        }
         c.drawPath(dst, paint)
     }
     override fun setAlpha(a: Int) { paint.alpha = a }
