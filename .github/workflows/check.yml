@@ -2,7 +2,7 @@ name: Android checks
 on:
   workflow_call:
   push:
-    branches: [security-2.26]
+    branches: [security-2.26, fix/menu-refresh]
 permissions:
   contents: read
 jobs:
