@@ -2,7 +2,7 @@ name: Android checks
 on:
   workflow_call:
   push:
-    branches: [security-2.26, fix/menu-refresh]
+    branches: [security-2.26, fix/menu-refresh, ui/glass-player]
 permissions:
   contents: read
 jobs:
