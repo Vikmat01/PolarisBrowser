@@ -17,7 +17,7 @@ android {
         applicationId = "com.polaris.browser"
         minSdk = 29
         targetSdk = 35
-        versionCode = 44
+        versionCode = 45
         versionName = "2.30"
     }
 
