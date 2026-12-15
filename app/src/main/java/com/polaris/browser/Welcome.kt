@@ -10,7 +10,7 @@ import androidx.core.graphics.PathParser
 import androidx.core.graphics.withTranslation
 
 // Advance only for releases with new highlights. Patch releases keep this value.
-internal const val WELCOME_EDITION = 45
+internal const val WELCOME_EDITION = 46
 internal enum class Welcome { FIRST, NEWS }
 
 internal fun welcomeFor(seen: Int, existing: Boolean, launcher: Boolean): Welcome? = when {
@@ -26,15 +26,15 @@ internal fun MainActivity.showWelcome(kind: Welcome): GlassSheet {
     sheet.welcomeBackdrop(WelcomeSky(this))
     val body = vbox(this)
     sheet.content.addView(ScrollView(this).apply { addView(body) }, lp(MATCH, WRAP))
-    body.addView(label(this, if (first) "Добро пожаловать в Polaris" else "Что нового в Polaris 2.30", 21f, p.text, true).apply {
+    body.addView(label(this, if (first) "Добро пожаловать в Polaris" else "Что нового в Polaris 2.31", 21f, p.text, true).apply {
         setPadding(dp(10), dp(6), dp(8), dp(14))
     })
     val items = if (first) listOf(
         Ic.SHIELD to "Блокировка рекламы", Ic.PIP to "Видео поверх окон", Ic.TUNE to "Скрипты и стили"
     ) else listOf(
-        Ic.INCOGNITO to "Новая сессия при повторном входе в инкогнито",
-        Ic.SHIELD to "Отмена запросов доступа при смене вкладки",
-        Ic.DOWNLOAD to "Повтор прерванных загрузок по нажатию"
+        Ic.READER to "Возврат к месту чтения",
+        Ic.DESKTOP to "Сохранение режима «Версия для ПК»",
+        Ic.TUNE to "Экономия памяти в фоновых вкладках"
     )
     items.forEachIndexed { index, (path, text) ->
         val row = hbox(this).apply {
@@ -66,7 +66,7 @@ internal fun MainActivity.showWelcome(kind: Welcome): GlassSheet {
         button("Начать сразу", false) {}
         button("Настроить", true) { startActivity(Intent(this, SettingsActivity::class.java)) }
     } else {
-        button("Все изменения", false) { newTab("https://github.com/Vikmat01/PolarisBrowser/releases/tag/v2.30", false) }
+        button("Все изменения", false) { newTab("https://github.com/Vikmat01/PolarisBrowser/releases/tag/v2.31", false) }
         button("Продолжить", true) {}
     }
     body.addView(actions, lp(MATCH, WRAP).apply { topMargin = dp(24) })

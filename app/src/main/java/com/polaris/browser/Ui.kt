@@ -1069,12 +1069,16 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
     private val idle = Handler(Looper.getMainLooper())
     private var idleOn = false
     private val idleTick = object : Runnable {
-        override fun run() { if (!idleOn) return; captureBand(); idle.postDelayed(this, 650) }
+        override fun run() {
+            if (!idleOn) return
+            if (!looping && !hidden) captureBand()
+            idle.postDelayed(this, 1300)
+        }
     }
 
     /** Keep refreshing the refraction every frame for [ms] (scrolling, loading, animations). */
     fun kick(ms: Long = 700) {
-        if (!Lens.supported) return
+        if (!Lens.supported || !idleOn || (hidden && anim?.isRunning != true)) return
         liveUntil = maxOf(liveUntil, SystemClock.uptimeMillis() + ms)
         if (!looping) { looping = true; Choreographer.getInstance().postFrameCallback(frameCb) }
     }
@@ -1083,7 +1087,11 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
         if (!Lens.supported) return
         idleOn = on
         idle.removeCallbacks(idleTick)
-        if (on) idle.post(idleTick)
+        if (on) idle.post(idleTick) else {
+            Choreographer.getInstance().removeFrameCallback(frameCb)
+            looping = false
+            liveUntil = 0
+        }
     }
 
     private fun tick() {

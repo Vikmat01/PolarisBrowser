@@ -32,10 +32,12 @@ internal fun MainActivity.selectTab(t: Tab) {
     val old = cur
     if (old != null && old !== t) {
         prompts.cancel(old)
+        old.backgroundSince = android.os.SystemClock.elapsedRealtime()
         capture(old)
         old.web?.onPause()
     }
     cur = t
+    t.epoch++
     t.lastActive = System.currentTimeMillis()
     holder.removeAllViews()
     (w.parent as? ViewGroup)?.removeView(w)
@@ -49,8 +51,16 @@ internal fun MainActivity.selectTab(t: Tab) {
     else if (w.url == null) {
         val u = t.pendingUrl
         t.pendingUrl = null
-        if (u.isNullOrEmpty()) loadHome(t) else load(t, u)
+        val saved = t.history
+        t.history = null
+        t.historyBytes = 0
+        if (saved == null || runCatching { w.restoreState(saved) }.getOrNull() == null) {
+            if (u.isNullOrEmpty() || u.startsWith(Tab.HOME)) loadHome(t) else load(t, u)
+        }
+    } else if (t.restoreUrl != null && t.progress == 100) {
+        t.restorePosition(this, w, w.url.orEmpty())
     }
+    tabLifecycle.schedule()
     showBar(true, force = true)
     updateChrome()
     scheduleSample(320)
@@ -93,7 +103,7 @@ private fun MainActivity.capture(t: Tab) {
     val w = t.web ?: return
     if (w.width <= 0 || w.height <= 0) return
     try {
-        val s = 0.35f
+        val s = TabMemory.previewScale(w.width, w.height)
         val b = Bitmap.createBitmap((w.width * s).toInt(), (w.height * s).toInt(), Bitmap.Config.RGB_565)
         val c = Canvas(b)
         c.scale(s, s)
@@ -103,13 +113,21 @@ private fun MainActivity.capture(t: Tab) {
     } catch (_: Throwable) {}
 }
 
-internal fun MainActivity.captureCurrent() { cur?.let { capture(it) } }
+internal fun MainActivity.captureCurrent() {
+    cur?.let { capture(it) }
+    tabLifecycle.schedule()
+}
 
 internal fun MainActivity.saveSession() {
     val arr = JSONArray()
-    tabs.filter { !it.incognito }.forEach {
+    val normal = tabs.filter { !it.incognito }
+    val active = cur?.takeUnless { it.incognito } ?: normal.maxByOrNull { it.lastActive }
+    normal.forEach {
         val u = it.web?.url ?: it.pendingUrl ?: it.url
-        arr.put(JSONObject().put("u", if (u.startsWith(Tab.HOME)) "" else u).put("t", it.title).put("a", cur === it))
+        val page = u.takeIf(::isWebUrl).orEmpty()
+        val y = if (it.restoreUrl == page) it.restoreY else it.web?.scrollY ?: 0
+        arr.put(JSONObject().put("u", page).put("t", it.title).put("a", active === it)
+            .put("y", if (page.isEmpty()) 0 else y).put("desktop", it.desktop))
     }
     prefs.session = arr.toString()
 }
@@ -122,7 +140,10 @@ internal fun MainActivity.restoreSession() {
         var active: Tab? = null
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
-            val t = Tab(Tab.nextId(), false, o.optString("u"))
+            val page = o.optString("u").takeIf(::isWebUrl).orEmpty()
+            val t = Tab(Tab.nextId(), false, page)
+            t.desktop = o.optBoolean("desktop")
+            t.rememberPosition(page, o.optInt("y"))
             t.title = o.optString("t")
             tabs.add(t)
             if (o.optBoolean("a")) active = t

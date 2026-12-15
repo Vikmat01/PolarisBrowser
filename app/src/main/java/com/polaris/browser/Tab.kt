@@ -9,6 +9,14 @@ class Tab(
     var pendingUrl: String? = null,
     var parentId: Long = -1,
 ) {
+    internal var backgroundSince = android.os.SystemClock.elapsedRealtime()
+    internal var epoch = 0L
+    internal var probing = false
+    internal var protectedPage = false
+    internal var history: android.os.Bundle? = null
+    internal var historyBytes = 0
+    internal var restoreUrl: String? = null
+    internal var restoreY = 0
     internal val access = ScriptAccess()
     internal val scriptCallbackKey = java.util.UUID.randomUUID().toString()
     var web: WebView? = null
