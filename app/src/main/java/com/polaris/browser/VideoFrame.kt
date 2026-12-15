@@ -16,7 +16,8 @@ import kotlin.math.abs
 
 /**
  * Fullscreen container for HTML5 video. Swipes on the left edge change
- * brightness, on the right edge — volume. Everything else passes through
+ * brightness, on the right edge — volume. Pull down near the top centre
+ * for optional browser controls. Other touches pass through
  * to the page's own player controls.
  */
 open class VideoFrame(val act: Activity) : FrameLayout(act) {
@@ -26,6 +27,9 @@ open class VideoFrame(val act: Activity) : FrameLayout(act) {
     private var zone = 0 // 0 none, 1 brightness, 2 volume
     private var dragging = false
     private var startVal = 0f
+    private val pull = VideoToolsGesture(slop.toFloat(), maxOf(2 * slop, act.dp(40)).toFloat())
+    private var showingTools = false
+    internal var webTools: VideoTools? = null
     var onAnyTouch: (() -> Unit)? = null
     /** Return true for touches that should never start a gesture (e.g. over seek bars). */
     var excludeBottomFraction = 0.18f
@@ -54,6 +58,29 @@ open class VideoFrame(val act: Activity) : FrameLayout(act) {
 
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {
         // Hit-test first: a tap on an invisible button must reach the video.
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+            showingTools = false
+            webTools?.let { tools ->
+                if (e.y >= tools.bottom) tools.conceal(true)
+                pull.start(e.x, e.y, width, height)
+            }
+        }
+        if (e.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
+            pull.cancel()
+            if (!dragging) zone = 0
+        }
+        if (showingTools) return true
+        // A WebView can disable parent interception after the first move. End its
+        // touch sequence only when the dedicated gesture has crossed the threshold.
+        val tools = webTools
+        if (tools != null && e.actionMasked == MotionEvent.ACTION_MOVE && pull.move(e.x, e.y)) {
+            val cancel = MotionEvent.obtain(e)
+            cancel.action = MotionEvent.ACTION_CANCEL
+            try { super.dispatchTouchEvent(cancel) } finally { cancel.recycle() }
+            showingTools = true
+            tools.reveal()
+            return true
+        }
         val handled = super.dispatchTouchEvent(e)
         if (e.actionMasked == MotionEvent.ACTION_DOWN || e.actionMasked == MotionEvent.ACTION_UP)
             onAnyTouch?.invoke()
