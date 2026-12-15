@@ -95,18 +95,22 @@ object Downloader {
 
     private fun open(j: Job, from: Long): HttpURLConnection {
         var url = URL(j.url)
+        var trusted = true
         repeat(10) {
             val c = url.openConnection() as HttpURLConnection
             c.instanceFollowRedirects = false
             c.connectTimeout = 20_000; c.readTimeout = 30_000
-            j.headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
+            j.headers.forEach { (k, v) -> if (SecurityPolicy.allowHeader(k, trusted)) c.setRequestProperty(k, v) }
             c.setRequestProperty("Accept-Encoding", "identity")
             if (from > 0) c.setRequestProperty("Range", "bytes=$from-")
             val code = c.responseCode
             if (code in 300..399) {
                 val loc = c.getHeaderField("Location") ?: throw HttpError("Ошибка сервера ($code)")
                 c.disconnect()
-                url = URL(url, loc)
+                val next = URL(url, loc)
+                require(next.protocol in setOf("http", "https") && next.userInfo == null)
+                trusted = trusted && SecurityPolicy.sameOrigin(url, next)
+                url = next
                 return@repeat
             }
             if (code == 416 && from > 0) { c.disconnect(); return open(j, 0) }

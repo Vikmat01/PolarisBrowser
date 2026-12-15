@@ -9,6 +9,8 @@ class Tab(
     var pendingUrl: String? = null,
     var parentId: Long = -1,
 ) {
+    internal val access = ScriptAccess()
+    internal val scriptCallbackKey = java.util.UUID.randomUUID().toString()
     var web: WebView? = null
     /** Host we silently moved from http to https; if https fails we offer plain http. */
     var upgrading: String? = null

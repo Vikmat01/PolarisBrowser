@@ -181,15 +181,15 @@ object UserScripts {
     private fun q(s: String) = JSONObject.quote(s)
 
     /** One script per page load that decides by itself which userscripts apply to location.href. */
-    fun bundle(list: List<UScript>, token: String, callbackKey: String): String {
+    fun bundle(list: List<UScript>, tokens: Map<Long, String>, callbackKey: String): String {
         val on = list.filter { it.enabled }
         if (on.isEmpty()) return ""
         val sb = StringBuilder()
-        sb.append("(function(){if(window.__pzUS)return;window.__pzUS=1;var T=").append(q(token)).append(",K=").append(q(callbackKey)).append(",H=location.href;")
+        sb.append("(function(){if(window.__pzUS)return;window.__pzUS=1;if(location.protocol!=='https:'&&location.protocol!=='http:')return;var K=").append(q(callbackKey)).append(",H=location.href;")
         sb.append(GM_LIB)
         sb.append("var S=[")
         for (s in on) {
-            sb.append("{id:").append(s.id).append(",n:").append(q(s.name)).append(",v:").append(q(s.version))
+            sb.append("{token:").append(q(tokens.getValue(s.id))).append(",id:").append(s.id).append(",n:").append(q(s.name)).append(",v:").append(q(s.version))
                 .append(",d:").append(q(s.description)).append(",r:").append(q(s.runAt)).append(",nf:").append(s.noFrames)
             if (s.isStyle) {
                 sb.append(",css:").append(q(s.source)).append("},")
@@ -222,7 +222,7 @@ var cbs=Object.create(null),cmds=Object.create(null),seq=0;_pub('__pzXhrDone',fu
   c.onload&&c.onload(res);c.onloadend&&c.onloadend(res)}catch(e){console.error(e)}});
 _pub('__pzCmd',function(k,n){if(k===K&&cmds[n])cmds[n]()});
 function api(s){
-  var id=s.id;
+  var id=s.id,T=s.token;
   function gv(k,d){var r=B?B.get(T,id,String(k)):null;return r==null?d:_pP(r)}
   function sv(k,v){B&&B.set(T,id,String(k),_pS(v))}
   function dv(k){B&&B.del(T,id,String(k))}

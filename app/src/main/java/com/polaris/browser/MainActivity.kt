@@ -12,7 +12,6 @@ import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -33,8 +32,6 @@ import android.widget.*
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
-import androidx.webkit.ProfileStore
-import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONArray
@@ -45,12 +42,13 @@ import java.net.URL
 import java.net.URLEncoder
 import kotlin.concurrent.thread
 
-private const val GPC_JS = "try{Object.defineProperty(Navigator.prototype,'globalPrivacyControl',{get:function(){return true},configurable:true});Object.defineProperty(Navigator.prototype,'doNotTrack',{get:function(){return '1'},configurable:true})}catch(e){}"
+internal const val GPC_JS = "try{Object.defineProperty(Navigator.prototype,'globalPrivacyControl',{get:function(){return true},configurable:true});Object.defineProperty(Navigator.prototype,'doNotTrack',{get:function(){return '1'},configurable:true})}catch(e){}"
 
 /** Ask for the display's fastest mode (120 Hz on most phones); some vendors keep apps at 60 Hz otherwise. */
 fun requestMaxRefresh(w: android.view.Window) {
     try {
-        val d = w.context.display ?: return
+        val d = if (android.os.Build.VERSION.SDK_INT >= 30) w.context.display ?: return
+            else w.windowManager.defaultDisplay
         val cur = d.mode
         val best = d.supportedModes
             .filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
@@ -89,13 +87,13 @@ class MainActivity : Activity() {
     internal val tabs = mutableListOf<Tab>()
     internal var cur: Tab? = null
     internal val main = Handler(Looper.getMainLooper())
-    internal var p: Palette = Palette.LIGHT
+    internal var p: Palette = Palette.DARK
 
     // chrome
     internal lateinit var root: FrameLayout
     private lateinit var statusScrim: View
     private lateinit var swipe: SwipeRefreshLayout
-    private lateinit var holder: FrameLayout
+    internal lateinit var holder: FrameLayout
     private lateinit var progress: View
     internal lateinit var barWrap: FrameLayout
     private lateinit var bar: LinearLayout
@@ -107,7 +105,7 @@ class MainActivity : Activity() {
     private var editPanel: FrameLayout? = null
     private var findBar: LinearLayout? = null
 
-    private var statusTop = 0
+    internal var statusTop = 0
     private var navBottom = 0
     private var imeBottom = 0
     private var barMode = 0 // 0 full, 1 mini capsule, 2 hidden by swipe
@@ -115,10 +113,7 @@ class MainActivity : Activity() {
     private var barIncognito: Boolean? = null
     internal lateinit var glassBar: GlassBar
     internal val scripts by lazy { ScriptStore(this) }
-    internal val scriptToken: String = java.util.UUID.randomUUID().toString()
-    internal val scriptCallbackKey: String = java.util.UUID.randomUUID().toString()
     private val scriptHandlers = java.util.WeakHashMap<WebView, androidx.webkit.ScriptHandler>()
-    private var scriptBundle: String? = null
     private lateinit var addrField: LinearLayout
     private lateinit var tabsBtn: FrameLayout
     private lateinit var moreBtn: ImageView
@@ -133,8 +128,8 @@ class MainActivity : Activity() {
 
     // pending
     private var fileCallback: ValueCallback<Array<Uri>>? = null
-    private var pendingPermission: PermissionRequest? = null
-    private var pendingGeo: Pair<String, GeolocationPermissions.Callback>? = null
+    internal var pendingPermission: PermissionRequest? = null
+    internal var pendingGeo: Pair<String, GeolocationPermissions.Callback>? = null
     private var blockedUnsaved = 0L
     internal var desktopUa = ""
     internal var mobileUa = ""
@@ -142,11 +137,9 @@ class MainActivity : Activity() {
     private val readerableJs by lazy { assets.open("Readability-readerable.js").bufferedReader().readText() }
 
     companion object {
-        const val INC = "polaris-incognito"
         const val REQ_FILE = 11
         const val REQ_MEDIA = 12
         const val REQ_GEO = 13
-        const val REQ_LOC = 14
         val VIDEO_EXT = Regex(".*\\.(mp4|webm|mkv|m3u8|mov|m4v|3gp)(\\?.*)?$", RegexOption.IGNORE_CASE)
     }
 
@@ -159,25 +152,14 @@ class MainActivity : Activity() {
         db = Db(this)
         p = Palette.forPrefs(this, prefs)
         Palette.cur = p
-        window.setDecorFitsSystemWindows(false)
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         AdBlocker.init(this, prefs)
         Incog.wipe() // no incognito tab survives a restart, so nothing may survive on disk either
         buildUi()
         restoreSession()
         handleIntent(intent, fresh = true)
         if (tabs.isEmpty()) newTab(null, false)
-        if (prefs.theme == "auto" && !prefs.askedLocation &&
-            checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED
-        ) {
-            prefs.askedLocation = true
-            requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), REQ_LOC)
-        }
-        main.postDelayed(themeTicker, 5 * 60_000L)
         main.postDelayed({ if (!isFinishing) Updater.autoCheck(this) }, 2500)
-    }
-
-    private val themeTicker = object : Runnable {
-        override fun run() { checkTheme(); main.postDelayed(this, 5 * 60_000L) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -210,9 +192,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        main.removeCallbacks(themeTicker)
         if (::glassBar.isInitialized) try { glassBar.dismiss() } catch (_: Exception) {}
-        tabs.forEach { it.web?.destroy() }
+        tabs.forEach { it.access.replace(emptyMap()); it.web?.destroy() }
         super.onDestroy()
     }
 
@@ -257,6 +238,10 @@ class MainActivity : Activity() {
             else -> null
         } ?: return
         val c = cur
+        if (i.action == Intent.ACTION_VIEW && i.getBooleanExtra("openPrivate", false)) {
+            newTab(target, true)
+            return
+        }
         if (c != null && c.isHome && !c.incognito && (c.web?.canGoBack() != true)) load(c, target)
         else newTab(target, false, parent = -2)
     }
@@ -304,7 +289,7 @@ class MainActivity : Activity() {
 
     // ── status bar follows the page: sample the colour right under it ──
     private val sampleRunnable = Runnable { sampleTop() }
-    private fun scheduleSample(delay: Long) { main.removeCallbacks(sampleRunnable); main.postDelayed(sampleRunnable, delay) }
+    internal fun scheduleSample(delay: Long) { main.removeCallbacks(sampleRunnable); main.postDelayed(sampleRunnable, delay) }
 
     private fun sampleTop() {
         val t = cur ?: return
@@ -545,7 +530,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun showBar(show: Boolean, force: Boolean = false) {
+    internal fun showBar(show: Boolean, force: Boolean = false) {
         if (show) {
             if (barMode == 2 && !force) return
             setBarMode(0)
@@ -604,210 +589,7 @@ class MainActivity : Activity() {
         } else barHandle?.let { (it.layoutParams as FrameLayout.LayoutParams).bottomMargin = navBottom; it.requestLayout() }
     }
 
-    // ───────────────────────── tabs ─────────────────────────
-
-    internal fun newTab(url: String?, incognito: Boolean, background: Boolean = false, parent: Long = -1L, blank: Boolean = false): Tab {
-        val t = Tab(Tab.nextId(), incognito, url, if (parent == -2L) -1L else parent)
-        t.noAutoLoad = blank
-        val idx = cur?.let { tabs.indexOf(it) + 1 } ?: tabs.size
-        tabs.add(idx.coerceIn(0, tabs.size), t)
-        if (background) {
-            toast(this, "Открыто в фоновой вкладке")
-            updateChrome()
-        } else selectTab(t)
-        return t
-    }
-
-    internal fun selectTab(t: Tab) {
-        val old = cur
-        if (old != null && old !== t) {
-            capture(old)
-            old.web?.onPause()
-        }
-        cur = t
-        t.lastActive = System.currentTimeMillis()
-        holder.removeAllViews()
-        val w = t.web ?: createWeb(t).also { t.web = it }
-        (w.parent as? ViewGroup)?.removeView(w)
-        holder.addView(w, FrameLayout.LayoutParams(MATCH, MATCH))
-        if (old != null && old !== t) {
-            w.alpha = 0f; w.scaleX = 0.95f; w.scaleY = 0.95f
-            w.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(EASE_OUT).start()
-        }
-        w.onResume()
-        if (t.noAutoLoad) t.noAutoLoad = false
-        else if (w.url == null) {
-            val u = t.pendingUrl
-            t.pendingUrl = null
-            if (u.isNullOrEmpty()) loadHome(t) else load(t, u)
-        }
-        showBar(true, force = true)
-        updateChrome()
-        scheduleSample(320)
-        glassBar.kick(900)
-    }
-
-    internal fun closeTab(t: Tab) {
-        val i = tabs.indexOf(t)
-        if (i < 0) return
-        tabs.removeAt(i)
-        t.web?.let { holder.removeView(it); it.stopLoading(); it.destroy() }
-        t.web = null
-        if (t.incognito && tabs.none { it.incognito }) wipeIncognito()
-        if (cur === t) {
-            cur = null
-            val next = tabs.firstOrNull { it.id == t.parentId }
-                ?: tabs.filter { it.incognito == t.incognito }.maxByOrNull { it.lastActive }
-                ?: tabs.maxByOrNull { it.lastActive }
-            if (next != null) selectTab(next) else newTab(null, false)
-        } else updateChrome()
-    }
-
-    internal fun closeAll(incognito: Boolean) {
-        tabs.filter { it.incognito == incognito }.forEach { it.web?.destroy(); it.web = null }
-        tabs.removeAll { it.incognito == incognito }
-        if (incognito) wipeIncognito()
-        cur = null
-        val next = tabs.maxByOrNull { it.lastActive }
-        if (next != null) selectTab(next) else newTab(null, false)
-    }
-
-    private fun wipeIncognito() {
-        main.postDelayed({
-            if (tabs.any { it.incognito }) return@postDelayed
-            if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
-                try { ProfileStore.getInstance().deleteProfile(INC) } catch (_: Exception) {}
-            }
-        }, 400)
-    }
-
-    private fun capture(t: Tab) {
-        val w = t.web ?: return
-        if (w.width <= 0 || w.height <= 0) return
-        try {
-            val s = 0.35f
-            val b = Bitmap.createBitmap((w.width * s).toInt(), (w.height * s).toInt(), Bitmap.Config.RGB_565)
-            val c = Canvas(b)
-            c.scale(s, s)
-            c.translate(-w.scrollX.toFloat(), -w.scrollY.toFloat())
-            w.draw(c)
-            t.thumb = b
-        } catch (_: Throwable) {}
-    }
-
-    internal fun captureCurrent() { cur?.let { capture(it) } }
-
-    private fun saveSession() {
-        val arr = JSONArray()
-        tabs.filter { !it.incognito }.forEach {
-            val u = it.web?.url ?: it.pendingUrl ?: it.url
-            arr.put(JSONObject().put("u", if (u.startsWith(Tab.HOME)) "" else u).put("t", it.title).put("a", cur === it))
-        }
-        prefs.session = arr.toString()
-    }
-
-    private fun restoreSession() {
-        val s = prefs.session
-        if (s.isEmpty()) return
-        try {
-            val arr = JSONArray(s)
-            var active: Tab? = null
-            for (i in 0 until arr.length()) {
-                val o = arr.getJSONObject(i)
-                val t = Tab(Tab.nextId(), false, o.optString("u"))
-                t.title = o.optString("t")
-                tabs.add(t)
-                if (o.optBoolean("a")) active = t
-            }
-            (active ?: tabs.lastOrNull())?.let { selectTab(it) }
-        } catch (_: Exception) {}
-    }
-
-    // ───────────────────────── loading ─────────────────────────
-
-    internal fun resolve(input: String): String {
-        val s = input.trim()
-        if (s.isEmpty()) return ""
-        val lower = s.lowercase()
-        if (Regex("^[a-z][a-z0-9+.-]*:").containsMatchIn(lower) && !lower.contains(' ') &&
-            (lower.startsWith("http") || lower.startsWith("file:") || lower.startsWith("about:") ||
-                    lower.startsWith("data:") || lower.startsWith("view-source:") || lower.startsWith("chrome:") || lower.startsWith("javascript:"))
-        ) return s
-        val looksHost = !s.contains(' ') && (
-                Regex("^[\\p{L}0-9-]+(\\.[\\p{L}0-9-]+)+(:\\d+)?(/.*)?$").matches(s) ||
-                        Regex("^localhost(:\\d+)?(/.*)?$").matches(lower) ||
-                        Regex("^\\d{1,3}(\\.\\d{1,3}){3}(:\\d+)?(/.*)?$").matches(s))
-        if (looksHost) {
-            val tld = s.substringBefore('/').substringBefore(':').substringAfterLast('.')
-            if (tld.length >= 2 && !tld.all { it.isDigit() } || s.first().isDigit() || lower.startsWith("localhost"))
-                return if (lower.startsWith("localhost") || s.first().isDigit()) "http://$s" else "https://$s"
-        }
-        return prefs.searchUrl(s)
-    }
-
-    internal fun load(t: Tab, url: String) {
-        val w = t.web
-        if (w == null) { t.pendingUrl = url; t.url = url; return }
-        if (url.isEmpty()) { loadHome(t); return }
-        val u = upgrade(t, url)
-        t.url = u
-        w.loadUrl(u, privacyHeaders())
-        updateChrome()
-    }
-
-    private val httpOk = HashSet<String>()
-
-    internal fun privacyHeaders(): Map<String, String> = if (prefs.gpc) mapOf("Sec-GPC" to "1", "DNT" to "1") else emptyMap()
-
-    /** HTTPS-first: plain http addresses of public sites are tried over https first. */
-    private fun upgrade(t: Tab, url: String): String {
-        if (!prefs.httpsOnly || !url.startsWith("http://", true)) return url
-        val host = Uri.parse(url).host?.lowercase() ?: return url
-        if (host in httpOk || !host.contains('.') || host.endsWith(".local") || host.endsWith(".lan") ||
-            host.endsWith(".home") || host.endsWith(".internal") || Regex("^[0-9.]+$|:").containsMatchIn(host)) return url
-        t.upgrading = host
-        return "https://" + url.substring(7)
-    }
-
-    private fun offerHttp(t: Tab, view: WebView, httpsUrl: String) {
-        val host = t.upgrading ?: return
-        t.upgrading = null
-        val plain = "http://" + httpsUrl.substringAfter("://")
-        confirm("Нет защищённого соединения",
-            "$host не поддерживает HTTPS. Всё, что вы введёте на этом сайте, можно будет перехватить.",
-            "Открыть без защиты", "Назад", danger = true,
-            onYes = { httpOk.add(host); t.url = plain; view.loadUrl(plain, privacyHeaders()) },
-            onNo = { if (view.canGoBack()) view.goBack() else loadHome(t) })
-    }
-
-    internal fun loadHome(t: Tab) {
-        t.url = Tab.HOME
-        t.title = ""
-        t.web?.loadUrl(Tab.HOME + homeHash(t))
-        updateChrome()
-    }
-
-    /** Theme passed in the URL so the very first frame of a new home page is already in the right colours. */
-    private fun homeHash(t: Tab): String {
-        fun hx(c: Int) = String.format("%06X", c and 0xFFFFFF)
-        val pal = if (t.incognito) Palette.build(true, "graphite", prefs.glass) else p
-        return "#d=${if (pal.dark) 1 else 0}&i=${if (t.incognito) 1 else 0}&a=${pal.aurora.joinToString(",") { hx(it) }}&c=${hx(pal.accent)}"
-    }
-
-    internal fun feedHome(t: Tab) {
-        fun hex(c: Int) = String.format("#%06X", c and 0xFFFFFF)
-        val pal = if (t.incognito) Palette.build(true, "graphite", prefs.glass) else p
-        val aur = JSONArray().apply { pal.aurora.forEach { put(hex(it)) } }
-        val o = JSONObject().put("dark", pal.dark).put("incognito", t.incognito)
-            .put("aurora", aur).put("accent", hex(pal.accent))
-            .put("top", (statusTop / density).toInt())
-            .put("anim", prefs.homeAnim)
-        if (!t.incognito && prefs.homeBgVer > 0 && java.io.File(filesDir, "home_bg.jpg").exists())
-            o.put("bg", "https://polaris.local/home-bg?v=${prefs.homeBgVer}")
-        t.thumb = null // home look may have changed; recapture when leaving the tab
-        t.web?.evaluateJavascript("window.setData&&setData($o)", null)
-    }
-
+    internal val httpOk = HashSet<String>()
     private fun flushBlocked() {
         if (blockedUnsaved > 0) { prefs.blockedTotal = prefs.blockedTotal + blockedUnsaved; blockedUnsaved = 0 }
     }
@@ -829,52 +611,9 @@ class MainActivity : Activity() {
 
     // ───────────────────────── WebView ─────────────────────────
 
-    @SuppressLint("SetJavaScriptEnabled")
-    private fun createWeb(t: Tab): WebView {
-        // Sites keep their own look; only the explicit "Тёмные сайты" switch darkens them.
-        val darkWeb = prefs.forceDark
-        val ctx = ContextThemeWrapper(this, if (darkWeb) android.R.style.Theme_Material_NoActionBar else android.R.style.Theme_Material_Light_NoActionBar)
-        val w = WebView(ctx)
-        val profiles = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
-        if (t.incognito && profiles) {
-            try {
-                ProfileStore.getInstance().getOrCreateProfile(INC)
-                WebViewCompat.setProfile(w, INC)
-            } catch (_: Exception) {}
-        }
-        w.setBackgroundColor(if (darkWeb || p.dark || t.incognito) 0xFF0A0D15.toInt() else Color.WHITE)
-        val s = w.settings
-        if (mobileUa.isEmpty()) {
-            mobileUa = s.userAgentString.replace("; wv", "").replace(Regex("Version/\\S+ "), "")
-            val chrome = Regex("Chrome/[\\d.]+").find(mobileUa)?.value ?: "Chrome/130.0.0.0"
-            desktopUa = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) $chrome Safari/537.36"
-        }
-        s.domStorageEnabled = true
-        s.setSupportZoom(true)
-        s.builtInZoomControls = true
-        s.displayZoomControls = false
-        s.useWideViewPort = true
-        s.loadWithOverviewMode = true
-        s.setSupportMultipleWindows(true)
-        s.javaScriptCanOpenWindowsAutomatically = true
-        s.mediaPlaybackRequiresUserGesture = true
-        s.setGeolocationEnabled(true)
-        if (t.incognito && !profiles) s.cacheMode = WebSettings.LOAD_NO_CACHE
-        applySettings(w, t)
-        if (prefs.gpc && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            try { WebViewCompat.addDocumentStartJavaScript(w, GPC_JS, setOf("*")) } catch (_: Exception) {}
-        }
-
-        if (prefs.adblock && prefs.cosmetic && AdBlocker.genericCss.isNotEmpty() &&
-            WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
-        ) {
-            try {
-                WebViewCompat.addDocumentStartJavaScript(w, AdBlocker.injectJs(AdBlocker.genericCss, "__pzg"), setOf("*"))
-            } catch (_: Exception) {}
-        }
-
-        w.addJavascriptInterface(GMBridge(this, w, t), "PolarisGM")
-        installScripts(w)
+    internal fun createWeb(t: Tab): WebView? {
+        val w = configuredWeb(t) ?: return null
+        installScripts(w, t)
 
         w.setOnScrollChangeListener { _, _, y, _, oy ->
             if (cur?.web === w) { scheduleSample(140); glassBar.kick(450) }
@@ -891,32 +630,27 @@ class MainActivity : Activity() {
         return w
     }
 
-    private fun bundle(): String = scriptBundle ?: UserScripts.bundle(scripts.all(), scriptToken, scriptCallbackKey).also { scriptBundle = it }
-
-    private fun installScripts(w: WebView) {
-        scriptHandlers.remove(w)?.let { try { it.remove() } catch (_: Exception) {} }
-        val b = bundle()
-        if (b.isEmpty() || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
-        try { scriptHandlers[w] = WebViewCompat.addDocumentStartJavaScript(w, b, setOf("*")) } catch (_: Exception) {}
+    private fun installScripts(w: WebView, t: Tab) {
+        t.access.replace(emptyMap())
+        scriptHandlers.remove(w)?.let { runCatching { it.remove() } }
+        w.removeJavascriptInterface("PolarisGM")
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        val enabled = scripts.all().filter { it.enabled }
+        if (enabled.isEmpty()) return
+        val tokens = t.access.replace(enabled.associate { it.id to it.grants })
+        val bundle = UserScripts.bundle(enabled, tokens, t.scriptCallbackKey)
+        try {
+            scriptHandlers[w] = WebViewCompat.addDocumentStartJavaScript(w, bundle, setOf("*"))
+            w.addJavascriptInterface(GMBridge(this, w, t), "PolarisGM")
+        } catch (_: Exception) {
+            t.access.replace(emptyMap())
+        }
     }
 
     /** Re-inject after install/remove/toggle; the current page is reloaded so the change is visible right away. */
     internal fun reloadScripts() {
-        scriptBundle = null
-        tabs.forEach { t -> t.web?.let { installScripts(it) } }
+        tabs.forEach { t -> t.web?.let { installScripts(it, t) } }
         cur?.let { if (!it.isHome) it.web?.reload() }
-    }
-
-    internal fun applySettings(w: WebView, t: Tab) {
-        val s = w.settings
-        s.mixedContentMode = if (prefs.httpsOnly) WebSettings.MIXED_CONTENT_NEVER_ALLOW else WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-        CookieManager.getInstance().setAcceptThirdPartyCookies(w, !t.incognito && !prefs.block3p)
-        s.javaScriptEnabled = prefs.javascript
-        s.textZoom = prefs.textZoom
-        s.userAgentString = if (t.desktop) desktopUa else mobileUa
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
-            WebSettingsCompat.setAlgorithmicDarkeningAllowed(s, prefs.forceDark)
-        }
     }
 
     private fun injectCss(w: WebView, host: String?) {
@@ -989,9 +723,6 @@ class MainActivity : Activity() {
                 else Color.WHITE
             )
             injectCss(view, pageHost)
-            if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) && url.startsWith("http")) {
-                val b = bundle(); if (b.isNotEmpty()) view.evaluateJavascript(b, null)
-            }
             if (cur === t) { scheduleSample(120); main.postDelayed({ if (cur === t) sampleTop() }, 700) }
         }
 
@@ -1050,27 +781,14 @@ class MainActivity : Activity() {
         }
 
         override fun onReceivedError(view: WebView, req: WebResourceRequest, err: WebResourceError) {
-            if (req.isForMainFrame && t.upgrading != null && req.url.scheme == "https" && req.url.host?.lowercase() == t.upgrading)
+            if (err.errorCode in setOf(ERROR_CONNECT, ERROR_HOST_LOOKUP, ERROR_TIMEOUT) && req.isForMainFrame && t.upgrading != null && req.url.scheme == "https" && req.url.host?.lowercase() == t.upgrading)
                 offerHttp(t, view, req.url.toString())
         }
 
         override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
-            val host = Uri.parse(error.url).host?.lowercase()
-            if (t.upgrading != null && host == t.upgrading) { handler.cancel(); offerHttp(t, view, error.url); return }
-            if (prefs.httpsOnly) {
-                handler.cancel()
-                confirm("Открытие заблокировано",
-                    "Сертификат сайта $host не прошёл проверку — соединение могут перехватывать. " +
-                        "Если очень нужно открыть, выключите «Только защищённые соединения» в настройках.",
-                    "Понятно", "Назад", onYes = {}, onNo = {})
-                return
-            }
-            confirm(
-                "Небезопасное соединение",
-                "Сертификат сайта ${Uri.parse(error.url).host} не прошёл проверку. Злоумышленники могут перехватить данные.",
-                "Всё равно открыть", "Назад", danger = true,
-                onYes = { handler.proceed() }, onNo = { handler.cancel() }
-            )
+            handler.cancel()
+            t.upgrading = null
+            if (cur === t) toast(this@MainActivity, "Сертификат сайта не прошёл проверку")
         }
 
         override fun onReceivedHttpAuthRequest(view: WebView, handler: HttpAuthHandler, host: String, realm: String) {
@@ -1080,6 +798,7 @@ class MainActivity : Activity() {
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
             val url = t.url
             holder.removeView(view)
+            t.access.replace(emptyMap())
             view.destroy()
             t.web = null
             t.pendingUrl = url
@@ -1146,59 +865,13 @@ class MainActivity : Activity() {
         }
 
         override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
-            val host = Uri.parse(origin).host ?: origin
-            confirm("Доступ к геопозиции", "$host хочет знать, где вы находитесь.", "Разрешить", "Запретить",
-                onYes = {
-                    if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED)
-                        callback.invoke(origin, true, false)
-                    else {
-                        pendingGeo = origin to callback
-                        requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), REQ_GEO)
-                    }
-                },
-                onNo = { callback.invoke(origin, false, false) })
+            requestGeo(origin, callback)
         }
-    }
-
-    // ───────────────────────── permissions & results ─────────────────────────
-
-    private fun handleWebPermission(r: PermissionRequest) {
-        val wants = r.resources.toList()
-        val grantable = wants.filter {
-            it == PermissionRequest.RESOURCE_VIDEO_CAPTURE || it == PermissionRequest.RESOURCE_AUDIO_CAPTURE ||
-                    it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID
-        }
-        if (grantable.isEmpty()) { r.deny(); return }
-        if (grantable.all { it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID }) { r.grant(grantable.toTypedArray()); return }
-        val what = buildList {
-            if (PermissionRequest.RESOURCE_VIDEO_CAPTURE in grantable) add("камере")
-            if (PermissionRequest.RESOURCE_AUDIO_CAPTURE in grantable) add("микрофону")
-        }.joinToString(" и ")
-        confirm("Доступ к $what", "${r.origin.host} запрашивает доступ к $what.", "Разрешить", "Запретить",
-            onYes = {
-                val need = buildList {
-                    if (PermissionRequest.RESOURCE_VIDEO_CAPTURE in grantable) add(Manifest.permission.CAMERA)
-                    if (PermissionRequest.RESOURCE_AUDIO_CAPTURE in grantable) add(Manifest.permission.RECORD_AUDIO)
-                }.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
-                if (need.isEmpty()) r.grant(grantable.toTypedArray())
-                else { pendingPermission = r; requestPermissions(need.toTypedArray(), REQ_MEDIA) }
-            },
-            onNo = { r.deny() })
     }
 
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, res: IntArray) {
         super.onRequestPermissionsResult(code, perms, res)
-        val ok = res.isNotEmpty() && res.all { it == PackageManager.PERMISSION_GRANTED }
-        when (code) {
-            REQ_MEDIA -> pendingPermission?.let { r ->
-                if (ok) r.grant(r.resources.filter {
-                    it == PermissionRequest.RESOURCE_VIDEO_CAPTURE || it == PermissionRequest.RESOURCE_AUDIO_CAPTURE
-                }.toTypedArray()) else r.deny()
-                pendingPermission = null
-            }
-            REQ_GEO -> pendingGeo?.let { (o, cb) -> cb.invoke(o, res.any { it == PackageManager.PERMISSION_GRANTED }, false); pendingGeo = null }
-            REQ_LOC -> checkTheme()
-        }
+        completePermission(code, res)
     }
 
     @Deprecated("Deprecated in Java")
@@ -1587,7 +1260,8 @@ class MainActivity : Activity() {
             }
             suggestionRow(list, pp, Ic.SEARCH, q, "Искать в ${Prefs.ENGINES.first { it.first == prefs.engine }.second}") { go(prefs.searchUrl(q)) }
             if (!inc) {
-                val my = ++reqSeq
+                reqSeq += 1
+                val my = reqSeq
                 thread {
                     val sugg = fetchSuggestions(q)
                     main.post {

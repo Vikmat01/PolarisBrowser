@@ -1,5 +1,7 @@
 package com.polaris.browser
 
+import androidx.core.view.WindowInsetsCompat
+
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
@@ -9,7 +11,6 @@ import android.text.Html
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.ViewGroup
-import android.view.WindowInsets
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -38,16 +39,24 @@ class ReaderActivity : Activity() {
         val raw = pending ?: run { finish(); return }
         data = JSONObject(raw)
         url = pendingUrl
-        window.setDecorFitsSystemWindows(false)
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
 
         val root = FrameLayout(this)
         web = WebView(this)
-        if (pendingIncognito) { Incog.attach(web); Incog.secure(window, true) }
+        if (pendingIncognito) {
+            Incog.secure(window, true)
+            if (!Incog.attach(web)) {
+                toast(this, "Приватный профиль недоступен")
+                finish()
+                return
+            }
+        }
         web.settings.javaScriptEnabled = false
         web.settings.textZoom = 100
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
-                startActivity(Intent(Intent.ACTION_VIEW, r.url, this@ReaderActivity, MainActivity::class.java))
+                startActivity(Intent(Intent.ACTION_VIEW, r.url, this@ReaderActivity, MainActivity::class.java)
+                    .putExtra("openPrivate", pendingIncognito))
                 finish()
                 return true
             }
@@ -58,9 +67,10 @@ class ReaderActivity : Activity() {
         root.addView(bar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply {
             setMargins(dp(10), dp(6), dp(10), dp(8))
         })
-        root.setOnApplyWindowInsetsListener { _, ins ->
-            val nb = ins.getInsets(WindowInsets.Type.navigationBars()).bottom
-            val st = ins.getInsets(WindowInsets.Type.statusBars()).top
+        root.setOnApplyWindowInsetsListener { view, ins ->
+            val compat = WindowInsetsCompat.toWindowInsetsCompat(ins, view)
+            val nb = compat.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+            val st = compat.getInsets(WindowInsetsCompat.Type.statusBars()).top
             (bar.layoutParams as FrameLayout.LayoutParams).bottomMargin = nb + dp(8)
             bar.requestLayout()
             web.setPadding(0, st, 0, 0)
@@ -70,18 +80,8 @@ class ReaderActivity : Activity() {
         render()
     }
 
-    private fun themeColors(): Triple<String, String, String> { // bg, text, dim
-        val t = prefs.readerTheme
-        val dark = when (t) { "dark" -> true; "light", "sepia" -> false; else -> Palette.cur.dark }
-        return when {
-            t == "sepia" -> Triple("#F4ECD8", "#3B2F1E", "#7A6A50")
-            dark -> Triple("#111318", "#E6E6E6", "#9CA3AF")
-            else -> Triple("#FFFFFF", "#1A1A1A", "#6B7280")
-        }
-    }
-
     private fun render() {
-        val (bg, fg, dim) = themeColors()
+        val (bg, fg, dim) = Triple("#111318", "#E6E6E6", "#9CA3AF")
         val serif = if (prefs.readerSerif) "Georgia, 'Noto Serif', serif" else "system-ui, Roboto, sans-serif"
         val title = Html.escapeHtml(data.optString("t"))
         val by = listOf(data.optString("s"), data.optString("b")).filter { it.isNotBlank() && it != "null" }.joinToString(" · ")
@@ -109,15 +109,14 @@ class ReaderActivity : Activity() {
         web.setBackgroundColor(Color.parseColor(bg))
         window.decorView.setBackgroundColor(Color.parseColor(bg))
         web.loadDataWithBaseURL(url, html, "text/html", "utf-8", null)
-        val darkBg = Color.parseColor(bg).let { (Color.red(it) + Color.green(it) + Color.blue(it)) / 3 < 128 }
         WindowInsetsControllerCompat(window, window.decorView).apply {
-            isAppearanceLightStatusBars = !darkBg; isAppearanceLightNavigationBars = !darkBg
+            isAppearanceLightStatusBars = false; isAppearanceLightNavigationBars = false
         }
-        buildBar(darkBg)
+        buildBar()
     }
 
-    private fun buildBar(darkBg: Boolean) {
-        val p = if (darkBg) Palette.DARK else Palette.LIGHT
+    private fun buildBar() {
+        val p = Palette.DARK
         bar.removeAllViews()
         bar.background = glass(this, 28f, p, strong = true)
         bar.elevation = dp(8).toFloat()
@@ -148,23 +147,6 @@ class ReaderActivity : Activity() {
         sizeRow.addView(btn("A+") { prefs.readerSize = (prefs.readerSize + 1).coerceAtMost(30); sizeLbl.text = "${prefs.readerSize}"; render() }, lp(0, dp(46), 1f))
         s.content.addView(sizeRow)
 
-        val themes = hbox(this).apply { setPadding(dp(6), 0, dp(6), dp(10)) }
-        listOf(Triple("auto", "Авто", "#8899AA"), Triple("light", "Светлая", "#FFFFFF"),
-            Triple("sepia", "Сепия", "#F4ECD8"), Triple("dark", "Тёмная", "#111318")).forEach { (k, n, c) ->
-            val sel = prefs.readerTheme == k
-            themes.addView(TextView(this).apply {
-                text = n; gravity = Gravity.CENTER
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                val col = Color.parseColor(c)
-                setTextColor(if (k == "dark" || k == "auto") Color.WHITE else Color.parseColor("#222222"))
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    cornerRadius = dp(16).toFloat(); setColor(col)
-                    setStroke(dp(if (sel) 3 else 1), if (sel) p.accent else p.field)
-                }
-                setOnClickListener { prefs.readerTheme = k; s.dismiss(); render() }
-            }, lp(0, dp(46), 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
-        }
-        s.content.addView(themes)
         s.row(Ic.TEXT, if (prefs.readerSerif) "Шрифт: с засечками" else "Шрифт: без засечек", "Нажмите, чтобы сменить") {
             prefs.readerSerif = !prefs.readerSerif; s.dismiss(); render()
         }

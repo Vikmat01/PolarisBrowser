@@ -17,8 +17,8 @@ android {
         applicationId = "com.polaris.browser"
         minSdk = 29
         targetSdk = 35
-        versionCode = 39
-        versionName = "2.25"
+        versionCode = 40
+        versionName = "2.26"
     }
 
     signingConfigs {
@@ -49,6 +49,7 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")

@@ -28,37 +28,38 @@ internal fun isPrivateAddress(a: InetAddress): Boolean {
 /** GM_* bridge. Every call carries the per-run token, which only the injected bootstrap knows. */
 class GMBridge(private val act: MainActivity, private val web: WebView, private val tab: Tab) {
     private val sp = act.getSharedPreferences("gm_values", 0)
-    private fun ok(t: String) = t == act.scriptToken
+    private val userAgent = web.settings.userAgentString
 
-    @JavascriptInterface fun get(t: String, id: Long, k: String): String? = if (ok(t)) sp.getString("$id|$k", null) else null
-    @JavascriptInterface fun set(t: String, id: Long, k: String, v: String) { if (ok(t)) sp.edit().putString("$id|$k", v).apply() }
-    @JavascriptInterface fun del(t: String, id: Long, k: String) { if (ok(t)) sp.edit().remove("$id|$k").apply() }
+    @JavascriptInterface fun get(t: String, id: Long, k: String): String? = if (tab.access.allows(t, "GM_getValue", id)) sp.getString("$id|$k", null) else null
+    @JavascriptInterface fun set(t: String, id: Long, k: String, v: String) { if (tab.access.allows(t, "GM_setValue", id)) sp.edit().putString("$id|$k", v).apply() }
+    @JavascriptInterface fun del(t: String, id: Long, k: String) { if (tab.access.allows(t, "GM_deleteValue", id)) sp.edit().remove("$id|$k").apply() }
     @JavascriptInterface fun list(t: String, id: Long): String {
-        if (!ok(t)) return "[]"
+        if (!tab.access.allows(t, "GM_listValues", id)) return "[]"
         val p = "$id|"
         return JSONArray(sp.all.keys.filter { it.startsWith(p) }.map { it.removePrefix(p) }).toString()
     }
     @JavascriptInterface fun open(t: String, url: String) {
-        if (!ok(t) || !(url.startsWith("http://") || url.startsWith("https://"))) return
+        if (!tab.access.allows(t, "GM_openInTab") || !(url.startsWith("http://") || url.startsWith("https://"))) return
         act.main.post { act.newTab(url, tab.incognito, background = true, parent = tab.id) }
     }
     @JavascriptInterface fun clip(t: String, text: String) {
-        if (!ok(t)) return
+        if (!tab.access.allows(t, "GM_setClipboard")) return
         act.main.post { act.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("text", text)) }
     }
-    @JavascriptInterface fun note(t: String, text: String) { if (ok(t)) act.main.post { toast(act, text) } }
+    @JavascriptInterface fun note(t: String, text: String) { if (tab.access.allows(t, "GM_notification")) act.main.post { toast(act, text) } }
     @JavascriptInterface fun cmd(t: String, name: String) {
-        if (!ok(t)) return
+        if (!tab.access.allows(t, "GM_registerMenuCommand")) return
         act.main.post { if (name !in tab.cmds) tab.cmds.add(name) }
     }
     @JavascriptInterface fun xhr(t: String, id: Int, req: String) {
-        if (!ok(t)) return
+        if (!tab.access.allows(t, "GM_xmlHttpRequest")) return
         thread {
             val res = JSONObject()
             try {
                 val o = JSONObject(req)
                 val u = o.getString("url")
                 var url = URL(u)
+                var trusted = true
                 var method = o.optString("method", "GET").uppercase()
                 var data = if (o.isNull("data")) null else o.getString("data")
                 var hops = 0
@@ -66,21 +67,23 @@ class GMBridge(private val act: MainActivity, private val web: WebView, private 
                 var code: Int
                 while (true) {
                     // checked again on every redirect, so a public site can't bounce the request into the home network
-                    if ((url.protocol != "http" && url.protocol != "https") || InetAddress.getAllByName(url.host).any { isPrivateAddress(it) })
+                    if (url.userInfo != null || (url.protocol != "http" && url.protocol != "https") || InetAddress.getAllByName(url.host).any { isPrivateAddress(it) })
                         throw IllegalArgumentException("blocked address")
                     c = url.openConnection() as HttpURLConnection
                     c.requestMethod = method
                     val to = o.optInt("timeout", 0); c.connectTimeout = if (to > 0) to else 20000; c.readTimeout = if (to > 0) to else 30000
                     c.instanceFollowRedirects = false
-                    o.optJSONObject("headers")?.let { h -> h.keys().forEach { k -> c.setRequestProperty(k, h.getString(k)) } }
-                    if (c.getRequestProperty("User-Agent") == null) c.setRequestProperty("User-Agent", web.settings.userAgentString)
+                    o.optJSONObject("headers")?.let { h -> h.keys().forEach { k -> if (SecurityPolicy.allowHeader(k, trusted)) c.setRequestProperty(k, h.getString(k)) } }
+                    if (c.getRequestProperty("User-Agent") == null) c.setRequestProperty("User-Agent", userAgent)
                     data?.let { d -> c.doOutput = true; c.outputStream.use { it.write(d.toByteArray()) } }
                     code = c.responseCode
                     val next = c.getHeaderField("Location")
                     if (code !in setOf(301, 302, 303, 307, 308) || next == null) break
                     if (++hops > 5) throw IllegalArgumentException("too many redirects")
                     c.disconnect()
-                    url = URL(url, next)
+                    val target = URL(url, next)
+                    trusted = trusted && SecurityPolicy.sameOrigin(url, target)
+                    url = target
                     if (code == 303 || (code != 307 && code != 308 && method == "POST")) { method = "GET"; data = null }
                 }
                 val body = (if (code >= 400) c.errorStream else c.inputStream)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
@@ -90,8 +93,8 @@ class GMBridge(private val act: MainActivity, private val web: WebView, private 
             } catch (e: Exception) {
                 res.put("error", e.message ?: "error").put("status", 0).put("readyState", 4)
             }
-            val key = JSONObject.quote(act.scriptCallbackKey)
-            act.main.post { web.evaluateJavascript("window.__pzXhrDone&&__pzXhrDone($key,$id,$res)", null) }
+            val key = JSONObject.quote(tab.scriptCallbackKey)
+            act.main.post { if (tab.web === web && tab.access.allows(t, "GM_xmlHttpRequest")) web.evaluateJavascript("window.__pzXhrDone&&__pzXhrDone($key,$id,$res)", null) }
         }
     }
 }
@@ -334,7 +337,7 @@ fun MainActivity.showScriptCommands() {
     t.cmds.forEach { name ->
         sheet.row(Ic.PLAY, name) {
             sheet.dismiss()
-            t.web?.evaluateJavascript("window.__pzCmd&&__pzCmd(${JSONObject.quote(scriptCallbackKey)},${JSONObject.quote(name)})", null)
+            t.web?.evaluateJavascript("window.__pzCmd&&__pzCmd(${JSONObject.quote(t.scriptCallbackKey)},${JSONObject.quote(name)})", null)
         }
     }
     sheet.show()

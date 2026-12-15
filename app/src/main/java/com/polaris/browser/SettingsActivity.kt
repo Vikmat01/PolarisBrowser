@@ -1,5 +1,7 @@
 package com.polaris.browser
 
+import androidx.core.view.WindowInsetsCompat
+
 import android.app.Activity
 import android.app.role.RoleManager
 import android.content.Intent
@@ -8,7 +10,6 @@ import android.provider.Settings
 import android.text.format.DateUtils
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.WindowInsets
 import android.webkit.CookieManager
 import android.webkit.WebStorage
 import android.webkit.WebView
@@ -23,15 +24,16 @@ class SettingsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
-        window.setDecorFitsSystemWindows(false)
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         val root = FrameLayout(this)
         val scroll = ScrollView(this)
         list = vbox(this).apply { setPadding(dp(14), dp(8), dp(14), dp(40)) }
         scroll.addView(list)
         root.addView(scroll)
-        root.setOnApplyWindowInsetsListener { _, ins ->
-            val st = ins.getInsets(WindowInsets.Type.statusBars()).top
-            val nb = ins.getInsets(WindowInsets.Type.navigationBars()).bottom
+        root.setOnApplyWindowInsetsListener { view, ins ->
+            val compat = WindowInsetsCompat.toWindowInsetsCompat(ins, view)
+            val st = compat.getInsets(WindowInsetsCompat.Type.statusBars()).top
+            val nb = compat.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
             list.setPadding(dp(14), st + dp(8), dp(14), nb + dp(40))
             ins
         }
@@ -59,7 +61,6 @@ class SettingsActivity : Activity() {
             }
         }
 
-        val themes = listOf("auto" to "Авто — по восходу и закату", "system" to "Как в системе", "light" to "Светлая", "dark" to "Тёмная")
         section("Оформление") {
             colorPicker(this)
             val glassLevels = listOf("clear" to "Прозрачное", "frost" to "Матовое", "solid" to "Плотное")
@@ -75,9 +76,6 @@ class SettingsActivity : Activity() {
                 }
             }
             toggle("Анимация главной", "Плывущее сияние, мерцание звёзд, медленный наплыв фото", prefs.homeAnim) { prefs.homeAnim = it }
-            item("Тема", themes.first { it.first == prefs.theme }.second) {
-                choose("Тема", themes, prefs.theme) { prefs.theme = it; render() }
-            }
             toggle("Тёмные сайты", "Затемнять сайты без своей тёмной темы", prefs.forceDark) { prefs.forceDark = it }
             toggle("Сжимать панель при прокрутке", null, prefs.autoHideBar) { prefs.autoHideBar = it }
             val zooms = listOf(80, 90, 100, 110, 120, 135, 150).map { it.toString() to "$it%" }

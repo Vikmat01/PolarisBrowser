@@ -1,5 +1,7 @@
 package com.polaris.browser
 
+import androidx.core.view.WindowInsetsCompat
+
 import android.animation.ValueAnimator
 import androidx.core.animation.doOnEnd
 import android.annotation.SuppressLint
@@ -111,11 +113,11 @@ data class Palette(
         var glassLevel = "frost"
         val DARK: Palette get() = build(true, accentKey, glassLevel)
         val LIGHT: Palette get() = build(false, accentKey, glassLevel)
-        var cur: Palette = build(false, "ocean", "frost")
+        var cur: Palette = build(true, "ocean", "frost")
 
         fun forPrefs(ctx: Context, prefs: Prefs): Palette {
             accentKey = prefs.accent; glassLevel = prefs.glass
-            return build(Sun.darkNow(ctx, prefs), prefs.accent, prefs.glass)
+            return build(true, prefs.accent, prefs.glass)
         }
     }
 }
@@ -471,7 +473,7 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
         window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             setLayout(MATCH, MATCH)
-            setDecorFitsSystemWindows(false)
+            androidx.core.view.WindowCompat.setDecorFitsSystemWindows(this, false)
             statusBarColor = Color.TRANSPARENT
             navigationBarColor = Color.TRANSPARENT
             isNavigationBarContrastEnforced = false
@@ -483,9 +485,10 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
             }
             setWindowAnimations(0)
             if (Incog.isSecure(act.window)) Incog.secure(this, true)
-            decorView.setOnApplyWindowInsetsListener { _, ins ->
-                val nb = ins.getInsets(WindowInsets.Type.navigationBars() or WindowInsets.Type.ime())
-                root.setPadding(0, ins.getInsets(WindowInsets.Type.statusBars()).top, 0, nb.bottom)
+            decorView.setOnApplyWindowInsetsListener { view, ins ->
+                val compat = WindowInsetsCompat.toWindowInsetsCompat(ins, view)
+                val nb = compat.getInsets(WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.ime())
+                root.setPadding(0, compat.getInsets(WindowInsetsCompat.Type.statusBars()).top, 0, nb.bottom)
                 ins
             }
             androidx.core.view.WindowInsetsControllerCompat(this, decorView).apply {
@@ -756,7 +759,7 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
         window?.apply {
             fill = GradientDrawable().apply { cornerRadius = act.dp(radiusDp).toFloat() }
             setBackgroundDrawable(if (Lens.supported) ColorDrawable(Color.TRANSPARENT) else fill)
-            setDecorFitsSystemWindows(false)
+            androidx.core.view.WindowCompat.setDecorFitsSystemWindows(this, false)
             clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -766,7 +769,7 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
                 gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
                 height = WindowManager.LayoutParams.WRAP_CONTENT
                 windowAnimations = 0
-                fitInsetsTypes = 0
+                if (android.os.Build.VERSION.SDK_INT >= 30) fitInsetsTypes = 0
             }
         }
         setStyle(Palette.cur, false)

@@ -34,9 +34,6 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("cosmetic", true)
         set(v) = sp.edit().putBoolean("cosmetic", v).apply()
     /** auto | system | light | dark */
-    var theme: String
-        get() = sp.getString("theme", "auto")!!
-        set(v) = sp.edit().putString("theme", v).apply()
     var forceDark: Boolean
         get() = sp.getBoolean("forceDark", false)
         set(v) = sp.edit().putBoolean("forceDark", v).apply()
@@ -76,18 +73,6 @@ class Prefs(ctx: Context) {
     var session: String
         get() = sp.getString("session", "")!!
         set(v) = sp.edit().putString("session", v).apply()
-    var lat: Float
-        get() = sp.getFloat("lat", Float.NaN)
-        set(v) = sp.edit().putFloat("lat", v).apply()
-    var lon: Float
-        get() = sp.getFloat("lon", Float.NaN)
-        set(v) = sp.edit().putFloat("lon", v).apply()
-    var askedLocation: Boolean
-        get() = sp.getBoolean("askedLoc", false)
-        set(v) = sp.edit().putBoolean("askedLoc", v).apply()
-    var readerTheme: String
-        get() = sp.getString("readerTheme", "auto")!!
-        set(v) = sp.edit().putString("readerTheme", v).apply()
     var readerSize: Int
         get() = sp.getInt("readerSize", 19)
         set(v) = sp.edit().putInt("readerSize", v).apply()

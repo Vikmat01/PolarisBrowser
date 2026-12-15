@@ -136,9 +136,9 @@ object Updater {
             }
             b.isEnabled = false; b.text = "Загрузка…"; bar.visibility = android.view.View.VISIBLE
             download(act, r, { pct -> bar.progress = pct; b.text = "Загрузка $pct%" }) { file ->
-                if (file == null) { b.isEnabled = true; b.text = "Повторить"; toast(act, "Не удалось скачать обновление"); return@download }
+                if (file == null) { b.isEnabled = true; b.text = "Повторить"; toast(act, "Не удалось скачать или проверить обновление"); return@download }
                 b.text = "Установка…"
-                install(act, file)
+                try { install(act, file) } finally { file.delete() }
                 s.dismiss()
             }
         }, lp(0, act.dp(48), 1f))
@@ -148,7 +148,8 @@ object Updater {
 
     private fun download(act: Activity, r: Release, progress: (Int) -> Unit, done: (File?) -> Unit) {
         thread {
-            val out = File(act.cacheDir, "update.apk")
+            val out = try { File.createTempFile("update-", ".apk", act.cacheDir) }
+            catch (_: Exception) { act.runOnUiThread { done(null) }; return@thread }
             val ok = try {
                 val c = URL(r.apkUrl).openConnection() as HttpURLConnection
                 c.instanceFollowRedirects = true
@@ -164,10 +165,23 @@ object Updater {
                         }
                     }
                 }
-                out.length() > 0
+                validApk(act, out, r.version)
             } catch (_: Exception) { false }
+            if (!ok) out.delete()
             act.runOnUiThread { done(if (ok) out else null) }
         }
+    }
+
+    private fun validApk(ctx: Context, file: File, expected: String): Boolean {
+        val pm = ctx.packageManager
+        val flags = android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+        val installed = pm.getPackageInfo(ctx.packageName, flags)
+        val apk = pm.getPackageArchiveInfo(file.absolutePath, flags) ?: return false
+        return compare(expected, installed.versionName ?: return false) > 0 &&
+            SecurityPolicy.validUpdate(apk.packageName, ctx.packageName, apk.versionName, expected,
+                apk.longVersionCode, installed.longVersionCode,
+                apk.signingInfo?.apkContentsSigners?.toSet() ?: return false,
+                installed.signingInfo?.apkContentsSigners?.toSet() ?: return false)
     }
 
     private fun install(act: Activity, apk: File) {

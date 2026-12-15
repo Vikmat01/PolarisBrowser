@@ -11,24 +11,29 @@ import androidx.webkit.WebViewFeature
 /** Everything incognito-specific in one place: profile, cookies, screenshot protection. */
 object Incog {
     const val PROFILE = "polaris-incognito"
-    val profiles get() = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
 
-    /** Cookie jar that belongs to the tab: the incognito profile's own one when available. */
-    fun cookies(incognito: Boolean): CookieManager =
-        if (incognito && profiles) try { ProfileStore.getInstance().getOrCreateProfile(PROFILE).cookieManager }
-        catch (_: Exception) { CookieManager.getInstance() }
-        else CookieManager.getInstance()
+    fun cookie(incognito: Boolean, url: String): String? = try {
+        when {
+            !incognito -> CookieManager.getInstance().getCookie(url)
+            WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) ->
+                ProfileStore.getInstance().getOrCreateProfile(PROFILE).cookieManager.getCookie(url)
+            else -> null
+        }
+    } catch (_: Exception) { null }
 
-    fun cookie(incognito: Boolean, url: String): String? = try { cookies(incognito).getCookie(url) } catch (_: Exception) { null }
-
-    fun attach(w: WebView) {
-        if (!profiles) return
-        try { ProfileStore.getInstance().getOrCreateProfile(PROFILE); WebViewCompat.setProfile(w, PROFILE) } catch (_: Exception) {}
+    fun attach(w: WebView): Boolean = SecurityPolicy.attachPrivate(PROFILE) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) return@attachPrivate ""
+        ProfileStore.getInstance().getOrCreateProfile(PROFILE)
+        WebViewCompat.setProfile(w, PROFILE)
+        val profile = WebViewCompat.getProfile(w)
+        check(profile.name == PROFILE)
+        profile.cookieManager.setAcceptThirdPartyCookies(w, false)
+        profile.name
     }
 
     /** Delete the whole incognito profile (cookies, storage, cache). Safe when no incognito WebView exists. */
     fun wipe() {
-        if (!profiles) return
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) return
         try { ProfileStore.getInstance().deleteProfile(PROFILE) } catch (_: Exception) {}
     }
 

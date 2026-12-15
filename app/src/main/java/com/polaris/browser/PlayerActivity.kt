@@ -73,7 +73,7 @@ class PlayerActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
-        window.setDecorFitsSystemWindows(false)
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         incognito = intent.getBooleanExtra("incognito", false)
         Incog.secure(window, incognito)
@@ -132,8 +132,9 @@ class PlayerActivity : Activity() {
         pv.setOnTouchListener { v, e -> gd.onTouchEvent(e); false }
 
         setContentView(frame)
-        frame.setOnApplyWindowInsetsListener { _, ins ->
-            val c = ins.getInsets(android.view.WindowInsets.Type.displayCutout())
+        frame.setOnApplyWindowInsetsListener { view, ins ->
+            val compat = WindowInsetsCompat.toWindowInsetsCompat(ins, view)
+            val c = compat.getInsets(WindowInsetsCompat.Type.displayCutout())
             top.setPadding(dp(8) + c.left, dp(8) + c.top, dp(8) + c.right, dp(8))
             ins
         }
