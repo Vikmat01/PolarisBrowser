@@ -22,4 +22,10 @@ class TabReflowTest {
         assertEquals(TabPosition(0f, 224f), header.offsetTo(TabPosition(14f, 316f)))
         assertEquals(TabPosition(0f, 0f), header.offsetTo(header))
     }
+
+    @Test fun closingFirstCardMovesNextRowIntoVacatedRightColumn() {
+        val oldLeft = TabPosition(10f, 352f)
+        val newRight = TabPosition(182f, 120f)
+        assertEquals(TabPosition(-172f, 232f), oldLeft.offsetTo(newRight))
+    }
 }

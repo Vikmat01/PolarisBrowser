@@ -342,17 +342,21 @@ fun MainActivity.showTabs() {
                     }.apply { contentDescription = "Действия с вкладкой" })
                     head.addView(iconButton(this, Ic.CLOSE, 30, 16, p.dim) {
                         val c = card
+                        if (!c.isEnabled) return@iconButton
                         c.isEnabled = false
+                        it.isEnabled = false
                         c.animate().setStartDelay(0).alpha(0f).scaleX(0.82f).scaleY(0.82f).translationY(-dp(10).toFloat())
-                            .setDuration(200).setInterpolator(EASE_OUT).withEndAction {
+                            .setDuration(220).setInterpolator(android.view.animation.AccelerateDecelerateInterpolator()).withEndAction {
                                 val last = tabs.count { it.incognito == showInc } == 1
                                 if (last && !showInc) {
                                     // closing the only tab: go straight to a fresh home page instead of re-drawing a new card
                                     s.dismiss(); closeTab(tab)
                                 } else {
+                                    val motion = TabReflow(grid)
                                     closeTab(tab)
                                     if (tabs.none { it.incognito == showInc }) showInc = false
                                     animateCards = false; render()
+                                    motion.play(grid)
                                 }
                             }.start()
                     }.apply { contentDescription = "Закрыть вкладку «${tab.displayTitle}»" })
