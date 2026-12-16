@@ -27,12 +27,13 @@ class TabToolsTest {
         assertEquals(t, listOf(t).sections(false, "  РАБОТА ").values.single().single())
     }
 
-    @Test fun reorderRespectsGroupAndPrivateBoundaries() {
+    @Test fun reorderAcrossGroupsRespectsPrivateBoundary() {
         val pages = mutableListOf(tab(1), tab(2), tab(3, true), tab(4).apply { group = "A" })
         assertTrue(pages.moveCard(pages[0], pages[1]))
         assertEquals(2L, pages.first().id)
         assertFalse(pages.moveCard(pages[1], pages[2]))
-        assertFalse(pages.moveCard(pages[1], pages[3]))
+        assertTrue(pages.moveCard(pages[1], pages[3]))
+        assertEquals("A", pages.last().group)
         assertEquals(4, pages.size)
     }
 
@@ -86,5 +87,36 @@ class TabToolsTest {
         assertEquals(listOf(3, 3, 0), pages.map { it.groupColor })
         pages.updateGroup(false, "Поездка", "", 0)
         assertEquals(listOf("", "", "Карты"), pages.map { it.group })
+    }
+
+    @Test fun moveAdoptsGroupAndClearsPinThenUngroups() {
+        val source = tab(1).apply { pinned = true; group = "Old" }
+        val target = tab(2).apply { group = "A"; groupColor = 3 }
+        val plain = tab(3)
+        val pages = mutableListOf(source, target, plain)
+        assertTrue(pages.moveCard(source, target))
+        assertFalse(source.pinned)
+        assertEquals("A", source.group)
+        assertEquals(3, source.groupColor)
+        assertTrue(pages.moveCard(source, plain))
+        assertEquals("", source.group)
+        assertEquals(0, source.groupColor)
+        assertEquals(3, pages.distinct().size)
+    }
+
+    @Test fun staleOrInvalidDragDoesNotChangeTabs() {
+        val source = tab(1, true)
+        val target = tab(2, true).apply { group = "A" }
+        val pages = mutableListOf(source, target)
+        assertFalse(pages.moveCard(source, source))
+        assertFalse(pages.moveCard(source, tab(3, true)))
+        assertFalse(pages.moveCard(tab(4, true), target))
+        target.pinned = true
+        assertFalse(pages.moveCard(source, target))
+        assertEquals(listOf(source, target), pages)
+        assertEquals("", source.group)
+        target.pinned = false
+        assertTrue(pages.moveCard(source, target))
+        assertEquals("A", source.group)
     }
 }
