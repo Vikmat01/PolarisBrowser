@@ -28,6 +28,15 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      # Only downloaded dependencies and wrapper distributions. No signing material.
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: gradle-v1-${{ runner.os }}-${{ runner.arch }}-jdk21-${{ hashFiles('**/*.gradle.kts', '**/gradle.properties', 'gradle/wrapper/gradle-wrapper.properties', 'gradle/libs.versions.toml') }}
+
       - name: Android SDK
         run: |
           # ubuntu-24.04 ships the Android SDK; install the pieces this project needs
