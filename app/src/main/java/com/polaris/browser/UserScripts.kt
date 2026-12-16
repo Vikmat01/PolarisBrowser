@@ -4,10 +4,11 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
-import org.json.JSONArray
-import org.json.JSONObject
+import androidx.core.net.toUri
 import java.net.HttpURLConnection
 import java.net.URL
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** An installed userscript (.user.js) or userstyle (.user.css). */
 data class UScript(
@@ -164,7 +165,7 @@ object UserScripts {
 
     private fun styleMatches(src: String, url: String): Boolean {
         if (!src.contains("@-moz-document")) return true
-        val host = try { android.net.Uri.parse(url).host ?: "" } catch (_: Exception) { "" }
+        val host = try { url.toUri().host ?: "" } catch (_: Exception) { "" }
         return Regex("(url|url-prefix|domain|regexp)\\(\\s*['\"]?([^'\")]+)['\"]?\\s*\\)").findAll(src).any {
             val v = it.groupValues[2]
             when (it.groupValues[1]) {

@@ -9,44 +9,44 @@ class Prefs(ctx: Context) {
 
     var engine: String
         get() = sp.getString("engine", "google")!!.let { e -> if (ENGINES.any { it.first == e }) e else "google" }
-        set(v) = sp.edit().putString("engine", v).apply()
+        set(v) = sp.edit { putString("engine", v) }
     var accent: String
         get() = sp.getString("accent", "ocean")!!
-        set(v) = sp.edit().putString("accent", v).apply()
+        set(v) = sp.edit { putString("accent", v) }
     /** clear | frost | solid */
     var effects: String
         get() = sp.getString("effects", "auto") ?: "auto"
-        set(v) = sp.edit().putString("effects", v).apply()
+        set(v) = sp.edit { putString("effects", v) }
     var glass: String
         get() = sp.getString("glass", "frost")!!
-        set(v) = sp.edit().putString("glass", v).apply()
+        set(v) = sp.edit { putString("glass", v) }
     /** 0 = aurora; otherwise timestamp of the saved home_bg.jpg */
     var homeBgVer: Long
         get() = sp.getLong("homeBgVer", 0)
-        set(v) = sp.edit().putLong("homeBgVer", v).apply()
+        set(v) = sp.edit { putLong("homeBgVer", v) }
     var homeAnim: Boolean
         get() = sp.getBoolean("homeAnim", true)
-        set(v) = sp.edit().putBoolean("homeAnim", v).apply()
+        set(v) = sp.edit { putBoolean("homeAnim", v) }
     /** Astra AI features: "Спросить Astra" in the menu and in the text selection menu. */
     var astra: Boolean
         get() = sp.getBoolean("astra", true)
-        set(v) = sp.edit().putBoolean("astra", v).apply()
+        set(v) = sp.edit { putBoolean("astra", v) }
     var adblock: Boolean
         get() = sp.getBoolean("adblock", true)
-        set(v) = sp.edit().putBoolean("adblock", v).apply()
+        set(v) = sp.edit { putBoolean("adblock", v) }
     var cosmetic: Boolean
         get() = sp.getBoolean("cosmetic", true)
-        set(v) = sp.edit().putBoolean("cosmetic", v).apply()
+        set(v) = sp.edit { putBoolean("cosmetic", v) }
     /** auto | system | light | dark */
     var forceDark: Boolean
         get() = sp.getBoolean("forceDark", false)
-        set(v) = sp.edit().putBoolean("forceDark", v).apply()
+        set(v) = sp.edit { putBoolean("forceDark", v) }
     var javascript: Boolean
         get() = sp.getBoolean("js", true)
-        set(v) = sp.edit().putBoolean("js", v).apply()
+        set(v) = sp.edit { putBoolean("js", v) }
     var textZoom: Int
         get() = sp.getInt("textZoom", 100)
-        set(v) = sp.edit().putInt("textZoom", v).apply()
+        set(v) = sp.edit { putInt("textZoom", v) }
     var closeDays: Int
         get() = sp.getInt("closeDays", 0)
         set(v) = sp.edit { putInt("closeDays", v) }
@@ -59,43 +59,43 @@ class Prefs(ctx: Context) {
         }
     var block3p: Boolean
         get() = sp.getBoolean("block3p", true)
-        set(v) = sp.edit().putBoolean("block3p", v).apply()
+        set(v) = sp.edit { putBoolean("block3p", v) }
     var httpsOnly: Boolean
         get() = sp.getBoolean("httpsOnly", true)
-        set(v) = sp.edit().putBoolean("httpsOnly", v).apply()
+        set(v) = sp.edit { putBoolean("httpsOnly", v) }
     var suggestions: Boolean
         get() = sp.getBoolean("suggestions", true)
-        set(v) = sp.edit().putBoolean("suggestions", v).apply()
+        set(v) = sp.edit { putBoolean("suggestions", v) }
     var gpc: Boolean
         get() = sp.getBoolean("gpc", true)
-        set(v) = sp.edit().putBoolean("gpc", v).apply()
+        set(v) = sp.edit { putBoolean("gpc", v) }
     var pullToRefresh: Boolean
         get() = sp.getBoolean("pullToRefresh", true)
-        set(v) = sp.edit().putBoolean("pullToRefresh", v).apply()
+        set(v) = sp.edit { putBoolean("pullToRefresh", v) }
     var autoHideBar: Boolean
         get() = sp.getBoolean("autoHideBar", true)
-        set(v) = sp.edit().putBoolean("autoHideBar", v).apply()
+        set(v) = sp.edit { putBoolean("autoHideBar", v) }
     var blockPopups: Boolean
         get() = sp.getBoolean("blockPopups", true)
-        set(v) = sp.edit().putBoolean("blockPopups", v).apply()
+        set(v) = sp.edit { putBoolean("blockPopups", v) }
     var listsUpdated: Long
         get() = sp.getLong("listsUpdated", 0)
-        set(v) = sp.edit().putLong("listsUpdated", v).apply()
+        set(v) = sp.edit { putLong("listsUpdated", v) }
     var blockedTotal: Long
         get() = sp.getLong("blockedTotal", 0)
-        set(v) = sp.edit().putLong("blockedTotal", v).apply()
+        set(v) = sp.edit { putLong("blockedTotal", v) }
     var session: String
         get() = sp.getString("session", "")!!
-        set(v) = sp.edit().putString("session", v).apply()
+        set(v) = sp.edit { putString("session", v) }
     var readerSize: Int
         get() = sp.getInt("readerSize", 19)
-        set(v) = sp.edit().putInt("readerSize", v).apply()
+        set(v) = sp.edit { putInt("readerSize", v) }
     var readerSerif: Boolean
         get() = sp.getBoolean("readerSerif", true)
-        set(v) = sp.edit().putBoolean("readerSerif", v).apply()
+        set(v) = sp.edit { putBoolean("readerSerif", v) }
     var playerSpeed: Float
         get() = sp.getFloat("playerSpeed", 1f)
-        set(v) = sp.edit().putFloat("playerSpeed", v).apply()
+        set(v) = sp.edit { putFloat("playerSpeed", v) }
 
     fun searchUrl(q: String): String {
         val e = java.net.URLEncoder.encode(q, "UTF-8")

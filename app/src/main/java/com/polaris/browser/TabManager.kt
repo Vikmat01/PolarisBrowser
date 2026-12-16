@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.*
 import android.widget.*
+import androidx.core.graphics.createBitmap
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -109,17 +110,22 @@ internal fun MainActivity.closeAll(incognito: Boolean) {
 }
 
 private fun MainActivity.capture(t: Tab) {
-    val w = t.web ?: return
+    capturePreview(t, t.web ?: return)
+}
+
+internal fun capturePreview(t: Tab, w: View) {
     if (w.width <= 0 || w.height <= 0) return
+    val started = Performance.mark()
     try {
         val s = TabMemory.previewScale(w.width, w.height)
-        val b = Bitmap.createBitmap((w.width * s).toInt(), (w.height * s).toInt(), Bitmap.Config.RGB_565)
+        val b = createBitmap((w.width * s).toInt(), (w.height * s).toInt(), Bitmap.Config.RGB_565)
         val c = Canvas(b)
         c.scale(s, s)
         c.translate(-w.scrollX.toFloat(), -w.scrollY.toFloat())
         w.draw(c)
         t.thumb = b
-    } catch (_: Throwable) {}
+    } catch (_: Throwable) {
+    } finally { Performance.end(PerfEvent.THUMBNAIL, started) }
 }
 
 internal fun MainActivity.captureCurrent() {

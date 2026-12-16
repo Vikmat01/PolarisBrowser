@@ -10,12 +10,13 @@ import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.widget.*
-import org.json.JSONArray
-import org.json.JSONObject
+import androidx.core.content.edit
 import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.URL
 import kotlin.concurrent.thread
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** Loopback, LAN, link-local and carrier-NAT addresses: userscripts have no business talking to the user's own network. */
 internal fun isPrivateAddress(a: InetAddress): Boolean {
@@ -31,8 +32,8 @@ class GMBridge(private val act: MainActivity, private val web: WebView, private 
     private val userAgent = web.settings.userAgentString
 
     @JavascriptInterface fun get(t: String, id: Long, k: String): String? = if (tab.access.allows(t, "GM_getValue", id)) sp.getString("$id|$k", null) else null
-    @JavascriptInterface fun set(t: String, id: Long, k: String, v: String) { if (tab.access.allows(t, "GM_setValue", id)) sp.edit().putString("$id|$k", v).apply() }
-    @JavascriptInterface fun del(t: String, id: Long, k: String) { if (tab.access.allows(t, "GM_deleteValue", id)) sp.edit().remove("$id|$k").apply() }
+    @JavascriptInterface fun set(t: String, id: Long, k: String, v: String) { if (tab.access.allows(t, "GM_setValue", id)) sp.edit { putString("$id|$k", v) } }
+    @JavascriptInterface fun del(t: String, id: Long, k: String) { if (tab.access.allows(t, "GM_deleteValue", id)) sp.edit { remove("$id|$k") } }
     @JavascriptInterface fun list(t: String, id: Long): String {
         if (!tab.access.allows(t, "GM_listValues", id)) return "[]"
         val p = "$id|"
@@ -261,7 +262,7 @@ private fun MainActivity.showScriptDetails(sc: UScript, changed: () -> Unit) {
         sheet.dismiss()
         confirm("Удалить «${sc.name}»?", "Его настройки тоже удалятся.", "Удалить", "Отмена", danger = true, onYes = {
             scripts.delete(sc.id)
-            getSharedPreferences("gm_values", 0).edit().apply { getSharedPreferences("gm_values", 0).all.keys.filter { it.startsWith("${sc.id}|") }.forEach { remove(it) } }.apply()
+            getSharedPreferences("gm_values", 0).edit { getSharedPreferences("gm_values", 0).all.keys.filter { it.startsWith("${sc.id}|") }.forEach { remove(it) } }
             reloadScripts(); changed()
         })
     }

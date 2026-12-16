@@ -3,6 +3,7 @@ package com.polaris.browser
 import android.app.Activity
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Rect
 import android.media.AudioManager
 import android.view.Gravity
 import android.view.MotionEvent
@@ -12,6 +13,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.view.ViewCompat
 import kotlin.math.abs
 
 /**
@@ -52,6 +54,30 @@ open class VideoFrame(val act: Activity) : FrameLayout(act) {
         indicator.addView(indIcon, lp(dp(22), dp(22)).apply { marginEnd = dp(10) })
         indicator.addView(indText)
         addView(indicator, LayoutParams(WRAP, WRAP, Gravity.CENTER))
+        // Expose alternatives to the two vertical swipes without intercepting page taps.
+        fun action(label: Int, change: () -> Unit) {
+            ViewCompat.addAccessibilityAction(this, act.getString(label)) { _, _ ->
+                change()
+                postDelayed({ indicator.visibility = GONE }, 600)
+                true
+            }
+        }
+        action(R.string.brighter) { setBrightness((currentBrightness() + .1f).coerceAtMost(1f)) }
+        action(R.string.dimmer) { setBrightness((currentBrightness() - .1f).coerceAtLeast(.01f)) }
+        if (!audio.isVolumeFixed && audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC) > 0) {
+            action(R.string.louder) { setVolumeFrac((currentVolumeFrac() + .1f).coerceAtMost(1f)) }
+            action(R.string.quieter) { setVolumeFrac((currentVolumeFrac() - .1f).coerceAtLeast(0f)) }
+        }
+    }
+
+    internal fun pipSource(aspect: Float, fit: Boolean = true): Rect? {
+        val rect = Rect()
+        if (!getGlobalVisibleRect(rect)) return null
+        if (!fit) return rect
+        val bounds = videoBounds(rect.width(), rect.height(), aspect) ?: return null
+        return Rect(bounds.left, bounds.top, bounds.right, bounds.bottom).apply {
+            offset(rect.left, rect.top)
+        }
     }
 
     fun bringIndicatorToFront() { indicator.bringToFront() }

@@ -34,15 +34,20 @@ internal object Effects {
         }
     }
 
-    fun observe(window: Window): () -> Unit {
+    fun observe(window: Window, event: PerfEvent = PerfEvent.BROWSER): () -> Unit {
         val handler = Handler(Looper.getMainLooper())
         var active = true
-        val listener = Window.OnFrameMetricsAvailableListener { w, metrics, _ ->
+        val listener = Window.OnFrameMetricsAvailableListener { w, metrics, lost ->
             val p = policy ?: return@OnFrameMetricsAvailableListener
-            if (!active || !p.adaptive || metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME) == 1L) return@OnFrameMetricsAvailableListener
+            if (!active || (!p.adaptive && Performance.running == null)) return@OnFrameMetricsAvailableListener
             val deadline = if (Build.VERSION.SDK_INT >= 31) metrics.getMetric(FrameMetrics.DEADLINE) else 0L
             val budget = if (deadline > 0) deadline else
                 (1e9 / (w.decorView.display?.refreshRate ?: 60f).coerceIn(30f, 240f)).toLong()
+            if (Performance.running != null) {
+                Performance.frame(event, metrics.getMetric(FrameMetrics.TOTAL_DURATION), budget,
+                    w.decorView.display?.refreshRate ?: 60f, lost)
+            }
+            if (!p.adaptive || metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME) == 1L) return@OnFrameMetricsAvailableListener
             val old = p.level
             p.frame(metrics.getMetric(FrameMetrics.TOTAL_DURATION), budget)
             if (old != p.level) onChange?.invoke()

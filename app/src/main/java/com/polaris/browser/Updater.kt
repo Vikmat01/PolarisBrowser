@@ -8,19 +8,21 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageInstaller
 import android.graphics.Typeface
-import android.net.Uri
 import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
-import org.json.JSONObject
-import org.json.JSONArray
+import androidx.core.content.ContextCompat
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Self-update from GitHub Releases: the latest release's tag is the version (v2.2 → 2.2),
@@ -93,7 +95,7 @@ object Updater {
             act.main.post {
                 if (act.isDestroyed || act.isFinishing || stableOnly(act) != stable ||
                     !p.sp.getBoolean("autoUpdate", true)) return@post
-                p.sp.edit().putLong("updateChecked", System.currentTimeMillis()).apply()
+                p.sp.edit { putLong("updateChecked", System.currentTimeMillis()) }
                 if (r != null && eligible(act, r.version) && p.sp.getString("skipVersion", "") != r.version && !act.isFinishing)
                     offer(act, r)
             }
@@ -164,17 +166,17 @@ object Updater {
             pressable(0.95f)
         }
         row.addView(btn("Позже", false) {
-            act.getSharedPreferences("polaris", 0).edit().putString("skipVersion", r.version).apply(); s.dismiss()
+            act.getSharedPreferences("polaris", 0).edit { putString("skipVersion", r.version) }; s.dismiss()
         }, lp(0, WRAP, 1f).apply { marginEnd = act.dp(8) })
         row.addView(btn("Обновить", true) { b ->
             if (!eligible(act, r.version)) { s.dismiss(); return@btn }
             if (!act.packageManager.canRequestPackageInstalls()) {
                 toast(act, "Разрешите Polaris устанавливать приложения и нажмите «Обновить» ещё раз")
-                act.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${act.packageName}")))
+                act.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${act.packageName}".toUri()))
                 return@btn
             }
             b.isEnabled = false; b.text = "Загрузка…"; bar.visibility = android.view.View.VISIBLE
-            download(act, r, { pct -> bar.progress = pct; b.text = "Загрузка $pct%" }) { file ->
+            download(act, r, { pct -> bar.progress = pct; b.text = act.getString(R.string.download_percent, pct) }) { file ->
                 if (!s.isShowing || act.isDestroyed || act.isFinishing || !eligible(act, r.version)) {
                     file?.delete()
                     return@download
@@ -238,7 +240,7 @@ object Updater {
             pi.openSession(id).use { session ->
                 session.openWrite("polaris.apk", 0, apk.length()).use { o -> apk.inputStream().use { it.copyTo(o) }; session.fsync(o) }
                 val app = act.applicationContext
-                app.registerReceiver(object : BroadcastReceiver() {
+                ContextCompat.registerReceiver(app, object : BroadcastReceiver() {
                     override fun onReceive(c: Context, i: Intent) {
                         when (i.getIntExtra(PackageInstaller.EXTRA_STATUS, -999)) {
                             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
@@ -253,7 +255,7 @@ object Updater {
                             }
                         }
                     }
-                }, IntentFilter(ACTION_DONE), Context.RECEIVER_NOT_EXPORTED)
+                }, IntentFilter(ACTION_DONE), ContextCompat.RECEIVER_NOT_EXPORTED)
                 val pending = PendingIntent.getBroadcast(app, id, Intent(ACTION_DONE).setPackage(act.packageName),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
                 session.commit(pending.intentSender)

@@ -4,14 +4,18 @@ import android.graphics.*
 import android.graphics.drawable.Drawable
 import androidx.core.graphics.PathParser
 
+// Shared geometry only. Tint, transformed path and animation state belong to the drawable.
+private object IconPaths : android.util.LruCache<String, Path>(96) {
+    override fun create(key: String): Path = PathParser.createPathFromPathData(key)
+}
+
 /** Vector icon from Material path data (24x24 viewport). */
 class IconDrawable(pathData: String, color: Int, private val line: Float = 0f) : Drawable() {
-    private val path = PathParser.createPathFromPathData(pathData)
+    private val path = requireNotNull(IconPaths.get(pathData))
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color; style = Paint.Style.FILL }
     private val m = Matrix()
     private val dst = Path()
-    override fun draw(c: Canvas) {
-        val b = bounds
+    override fun onBoundsChange(b: Rect) {
         val s = minOf(b.width(), b.height()) / 24f
         m.reset(); m.setScale(s, s)
         m.postTranslate(b.left + (b.width() - 24 * s) / 2, b.top + (b.height() - 24 * s) / 2)
@@ -22,6 +26,8 @@ class IconDrawable(pathData: String, color: Int, private val line: Float = 0f) :
             paint.strokeCap = Paint.Cap.ROUND
             paint.strokeJoin = Paint.Join.ROUND
         }
+    }
+    override fun draw(c: Canvas) {
         c.drawPath(dst, paint)
     }
     override fun setAlpha(a: Int) { paint.alpha = a }

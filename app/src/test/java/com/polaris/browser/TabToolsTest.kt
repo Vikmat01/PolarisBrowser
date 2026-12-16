@@ -119,4 +119,30 @@ class TabToolsTest {
         assertTrue(pages.moveCard(source, target))
         assertEquals("A", source.group)
     }
+
+    @Test fun reusingCardRequiresSameTabSelectionAndTitle() {
+        val page = tab(1)
+        val state = TabCardState(page, false)
+        page.group = "Книги"
+        assertEquals(state, TabCardState(page, false))
+        assertNotEquals(state, TabCardState(page, true))
+        assertNotEquals(state, TabCardState(tab(1, true), false))
+        page.title = "Обновлено"
+        assertNotEquals(state, TabCardState(page, false))
+    }
+
+    @Test fun manyTabsKeepGroupAndMemberOrderAcrossFilters() {
+        val pages = List(200) { n -> tab(n, n % 7 == 0).apply {
+            pinned = n % 11 == 0
+            if (n % 3 != 0) group = "Группа ${n % 5}"
+        } }
+        for (privateMode in listOf(false, true)) {
+            for (query in listOf("", "Группа 2", "Нет совпадений")) {
+                val expected = pages.filter { it.incognito == privateMode && it.group.contains(query) }
+                    .sortedBy { if (it.pinned) 0 else if (it.group.isNotEmpty()) 1 else 2 }
+                    .groupBy { it.section() }
+                assertEquals(expected.toList(), pages.sections(privateMode, query).toList())
+            }
+        }
+    }
 }

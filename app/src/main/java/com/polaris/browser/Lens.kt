@@ -12,6 +12,8 @@ import android.view.PixelCopy
 import android.view.View
 import android.view.ViewTreeObserver
 import androidx.annotation.RequiresApi
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.withTranslation
 import kotlin.math.abs
 
 /** Anything glassy that wants the finger's position. */
@@ -151,10 +153,11 @@ class Backdrop(private val act: Activity, private val sheet: Boolean = false) {
     /** Copy [src] (window coordinates) asynchronously; listeners fire when ready. */
     fun capture(src: Rect, done: ((Boolean) -> Unit)? = null) {
         if (busy || src.isEmpty) { done?.invoke(false); return }
+        val started = Performance.mark()
         val w = (src.width() * scale).toInt().coerceAtLeast(1)
         val h = (src.height() * scale).toInt().coerceAtLeast(1)
         while (pool.isNotEmpty() && (pool.first().width != w || pool.first().height != h)) pool.removeFirst()
-        val target = if (pool.size >= 2) pool.removeFirst() else Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val target = if (pool.size >= 2) pool.removeFirst() else createBitmap(w, h, Bitmap.Config.ARGB_8888)
         busy = true
         val copy = Rect(src)
         try {
@@ -174,7 +177,7 @@ class Backdrop(private val act: Activity, private val sheet: Boolean = false) {
                             val nw = s.width / 2; val nh = s.height / 2
                             var d = softBufs.getOrNull(lvl)
                             if (d == null || d.width != nw || d.height != nh) {
-                                d = Bitmap.createBitmap(nw, nh, Bitmap.Config.ARGB_8888)
+                                d = createBitmap(nw, nh, Bitmap.Config.ARGB_8888)
                                 if (lvl < softBufs.size) softBufs[lvl] = d else softBufs.add(d)
                             }
                             softCanvas.setBitmap(d)
@@ -187,10 +190,11 @@ class Backdrop(private val act: Activity, private val sheet: Boolean = false) {
                         if (softShader == null || softSrc !== s) { softShader = linear(s); softSrc = s }
                     }
                     listeners.toList().forEach { it() }
+                    Performance.end(if (sheet) PerfEvent.SHEET_COPY else PerfEvent.BAR_COPY, started)
                     done?.invoke(true)
-                } else { pool.addLast(target); done?.invoke(false) }
+                } else { Performance.end(PerfEvent.COPY_FAILED, started); pool.addLast(target); done?.invoke(false) }
             }, Handler(Looper.getMainLooper()))
-        } catch (_: Exception) { busy = false; done?.invoke(false) }
+        } catch (_: Exception) { Performance.end(PerfEvent.COPY_FAILED, started); busy = false; done?.invoke(false) }
     }
 }
 
@@ -299,10 +303,7 @@ class LensDrawable(
         rs.setFloatUniform("lightAng", angle)
         rs.setFloatUniform("rimK", (if (dark) 0.6f else 0.95f) * rimScale)
         paint.shader = rs
-        c.save()
-        c.translate(b.left.toFloat(), b.top.toFloat())
-        c.drawRect(0f, 0f, w, h, paint)
-        c.restore()
+        c.withTranslation(b.left.toFloat(), b.top.toFloat()) { c.drawRect(0f, 0f, w, h, paint) }
     }
 
     override fun touch(e: MotionEvent) {

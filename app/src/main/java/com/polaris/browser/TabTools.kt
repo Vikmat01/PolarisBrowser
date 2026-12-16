@@ -1,14 +1,37 @@
 package com.polaris.browser
 
+internal data class TabCardState(
+    val tab: Tab,
+    val active: Boolean,
+    val title: String = tab.displayTitle,
+    val favicon: android.graphics.Bitmap? = tab.favicon,
+    val thumb: android.graphics.Bitmap? = tab.thumb
+)
+
 internal data class TabSection(val pinned: Boolean, val group: String)
 internal fun Tab.section() = TabSection(pinned, if (pinned) "" else group)
 
 internal fun List<Tab>.sections(privateMode: Boolean, query: String): Map<TabSection, List<Tab>> {
     val term = query.trim()
-    return filter { t ->
-        t.incognito == privateMode && (term.isEmpty() || t.displayTitle.contains(term, true) ||
-            t.url.contains(term, true) || t.group.contains(term, true))
-    }.sortedBy { if (it.pinned) 0 else if (it.group.isNotEmpty()) 1 else 2 }.groupBy { it.section() }
+    val pinned = TabSection(true, "")
+    val plain = TabSection(false, "")
+    val sections = linkedMapOf<TabSection, MutableList<Tab>>()
+    // Reserve the first slot and move ungrouped tabs to the end without sorting tabs.
+    sections[pinned] = mutableListOf()
+    for (tab in this) {
+        if (tab.incognito != privateMode) continue
+        if (term.isNotEmpty() && !tab.displayTitle.contains(term, true) &&
+            !tab.url.contains(term, true) && !tab.group.contains(term, true)) continue
+        val key = when {
+            tab.pinned -> pinned
+            tab.group.isEmpty() -> plain
+            else -> tab.section()
+        }
+        sections.getOrPut(key) { mutableListOf() }.add(tab)
+    }
+    if (sections.getValue(pinned).isEmpty()) sections.remove(pinned)
+    sections.remove(plain)?.let { sections[plain] = it }
+    return sections
 }
 
 internal fun Tab.expired(days: Int, now: Long, active: Boolean): Boolean =

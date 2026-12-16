@@ -1,0 +1,10 @@
+<resources>
+    <string name="download_percent">Загрузка %1$d%%</string>
+    <string name="tab_count">Вкладки · %1$d</string>
+    <string name="private_tab_count">Инкогнито · %1$d</string>
+    <string name="brighter">Увеличить яркость</string>
+    <string name="dimmer">Уменьшить яркость</string>
+    <string name="louder">Увеличить громкость</string>
+    <string name="quieter">Уменьшить громкость</string>
+    <string name="perf_page">Тест Polaris · %1$d / 12\n\n%2$s\n\nНажмите для остановки</string>
+</resources>

@@ -2,10 +2,11 @@ package com.polaris.browser
 
 import android.content.Intent
 import android.widget.*
+import androidx.core.view.isNotEmpty
 
 internal fun GlassSheet.showScrollable() {
     val body = vbox(act)
-    while (content.childCount > 0) {
+    while (content.isNotEmpty()) {
         val child = content.getChildAt(0)
         content.removeViewAt(0)
         body.addView(child)

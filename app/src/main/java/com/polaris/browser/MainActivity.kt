@@ -1,7 +1,5 @@
 package com.polaris.browser
 
-import androidx.core.content.edit
-
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -31,18 +29,25 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.webkit.*
 import android.widget.*
+import androidx.core.content.edit
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.get
+import androidx.core.graphics.toColorInt
+import androidx.core.net.toUri
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.get
+import androidx.core.view.size
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
-import org.json.JSONArray
-import org.json.JSONObject
-import org.json.JSONTokener
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import kotlin.concurrent.thread
+import org.json.JSONArray
+import org.json.JSONObject
+import org.json.JSONTokener
 
 internal const val GPC_JS = "try{Object.defineProperty(Navigator.prototype,'globalPrivacyControl',{get:function(){return true},configurable:true});Object.defineProperty(Navigator.prototype,'doNotTrack',{get:function(){return '1'},configurable:true})}catch(e){}"
 
@@ -80,6 +85,7 @@ class MainActivity : Activity() {
     internal lateinit var db: Db
     internal val split = SplitTabs(this)
     internal val tabLifecycle = TabLifecycle(this)
+    internal var autoRun: AutoRun? = null
     internal val tabs = mutableListOf<Tab>()
     internal var cur: Tab? = null
     internal val main = Handler(Looper.getMainLooper())
@@ -184,6 +190,7 @@ class MainActivity : Activity() {
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        autoRun?.let { it.cancel(); return true }
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) cur?.restoreUrl = null
         if (::glassBar.isInitialized) glassBar.kick(if (ev.actionMasked == MotionEvent.ACTION_UP) 900 else 400)
         return super.dispatchTouchEvent(ev)
@@ -211,9 +218,11 @@ class MainActivity : Activity() {
         swipe.isEnabled = prefs.pullToRefresh
         tabs.forEach { t -> t.web?.let { applySettings(it, t) } }
         updateEffects()
+        AutoRun.resume(this)
     }
 
     override fun onPause() {
+        autoRun?.cancel()
         super.onPause()
         Effects.onChange = null
         stopMetrics?.invoke()
@@ -266,6 +275,7 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        autoRun?.let { it.cancel(); return }
         when {
             videoFrame != null -> videoCallback?.onCustomViewHidden() ?: hideVideo()
             editPanel != null -> closeEdit()
@@ -371,7 +381,7 @@ class MainActivity : Activity() {
         val w = root.width
         if (w <= 0) return
         val y = statusTop + dp(4)
-        val bmp = Bitmap.createBitmap(48, 2, Bitmap.Config.ARGB_8888)
+        val bmp = createBitmap(48, 2, Bitmap.Config.ARGB_8888)
         try {
             android.view.PixelCopy.request(window, android.graphics.Rect(0, y, w, y + dp(3)), bmp, { res ->
                 if (res != android.view.PixelCopy.SUCCESS || cur !== t) return@request
@@ -379,7 +389,7 @@ class MainActivity : Activity() {
                 val counts = HashMap<Int, Int>()
                 val sums = HashMap<Int, IntArray>()
                 for (yy in 0 until bmp.height) for (x in 0 until bmp.width) {
-                    val c = bmp.getPixel(x, yy)
+                    val c = bmp[x, yy]
                     val key = ((Color.red(c) shr 4) shl 8) or ((Color.green(c) shr 4) shl 4) or (Color.blue(c) shr 4)
                     counts[key] = (counts[key] ?: 0) + 1
                     val a = sums.getOrPut(key) { IntArray(3) }
@@ -707,12 +717,13 @@ class MainActivity : Activity() {
         val changes = Hit.entries.associateWith { blockedUnsaved.take(it).toLong() }
         val sum = changes.values.sum()
         if (sum == 0L) return
-        val editor = prefs.sp.edit().putLong("blockedTotal", prefs.blockedTotal + sum)
-        changes.forEach { (hit, n) ->
-            val key = "hits_" + hit.name
-            editor.putLong(key, prefs.sp.getLong(key, 0) + n)
+        prefs.sp.edit {
+            putLong("blockedTotal", prefs.blockedTotal + sum)
+            changes.forEach { (hit, n) ->
+                val key = "hits_" + hit.name
+                putLong(key, prefs.sp.getLong(key, 0) + n)
+            }
         }
-        editor.apply()
     }
 
     internal fun siteAllowed(t: Tab, host: String?): Boolean {
@@ -746,7 +757,11 @@ class MainActivity : Activity() {
 
     internal fun detachScripts(w: WebView, t: Tab) {
         t.access.replace(emptyMap())
-        scriptHandlers.remove(w)?.let { runCatching { it.remove() } }
+        scriptHandlers.remove(w)?.let { handler ->
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                runCatching { handler.remove() }
+            }
+        }
         w.removeJavascriptInterface("PolarisGM")
     }
 
@@ -836,7 +851,7 @@ class MainActivity : Activity() {
             if (t.restoreUrl != url) t.restoreUrl = null
             prompts.cancel(t)
             t.url = url
-            pageHost = try { Uri.parse(url).host?.lowercase() } catch (_: Exception) { null }
+            pageHost = try { url.toUri().host?.lowercase() } catch (_: Exception) { null }
             t.hits = HitCounts()
             t.readerable = false
             t.cmds.clear()
@@ -862,7 +877,7 @@ class MainActivity : Activity() {
             if (view !== t.web) return
             if (t.restoreUrl != null) t.restorePosition(this@MainActivity, view, url)
             t.progress = 100
-            if (t.upgrading != null && Uri.parse(url).host?.lowercase() == t.upgrading && url.startsWith("https")) t.upgrading = null
+            if (t.upgrading != null && url.toUri().host?.lowercase() == t.upgrading && url.startsWith("https")) t.upgrading = null
             if (cur === t) { scheduleSample(80); glassBar.kick(1200); main.postDelayed({ if (cur === t) sampleTop() }, 900) }
             if (url.startsWith(Tab.HOME)) {
                 t.title = ""
@@ -874,7 +889,7 @@ class MainActivity : Activity() {
                         "(function(){var m=document.querySelector('meta[name=theme-color]');return m?m.content:''})()"
                     ) { r ->
                         val c = (JSONTokener(r).nextValue() as? String)?.trim().orEmpty()
-                        if (t.themeColor == null) t.themeColor = try { if (c.startsWith("#") && (c.length == 7 || c.length == 4)) Color.parseColor(expandHex(c)) else null } catch (_: Exception) { null }
+                        if (t.themeColor == null) t.themeColor = try { if (c.startsWith("#") && (c.length == 7 || c.length == 4)) expandHex(c).toColorInt() else null } catch (_: Exception) { null }
                         if (cur === t) applySystemBars()
                     }
                     view.evaluateJavascript("(function(){$readerableJs;try{return isProbablyReaderable(document)}catch(e){return false}})()") { r ->
@@ -976,7 +991,7 @@ class MainActivity : Activity() {
 
         override fun onHideCustomView() { hideVideo() }
 
-        override fun getDefaultVideoPoster(): Bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        override fun getDefaultVideoPoster(): Bitmap = createBitmap(1, 1, Bitmap.Config.ARGB_8888)
 
         override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
             if (!isUserGesture && prefs.blockPopups) {
@@ -1053,7 +1068,7 @@ class MainActivity : Activity() {
         val intent = try {
             if (url.startsWith("intent:")) Intent.parseUri(url, Intent.URI_INTENT_SCHEME).apply {
                 addCategory(Intent.CATEGORY_BROWSABLE); component = null; selector = null
-            } else Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            } else Intent(Intent.ACTION_VIEW, url.toUri())
         } catch (_: Exception) { null } ?: return
         val fallback = intent.getStringExtra("browser_fallback_url")?.takeIf { isWebUrl(it) }
         // Android 11+ hides most installed apps from us (package visibility), so a bank app
@@ -1063,7 +1078,7 @@ class MainActivity : Activity() {
         val missing = {
             if (fallback != null) load(t, fallback)
             else if (intent.`package` != null) {
-                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${intent.`package`}"))) } catch (_: Exception) {}
+                try { startActivity(Intent(Intent.ACTION_VIEW, "market://details?id=${intent.`package`}".toUri())) } catch (_: Exception) {}
             } else toast(this, "Нет приложения, чтобы открыть ссылку")
         }
         val go = {
@@ -1105,7 +1120,7 @@ class MainActivity : Activity() {
         if (link != null) {
             s.row(Ic.ADD, "Открыть в новой вкладке") { newTab(link, t.incognito, background = true, parent = t.id); s.dismiss() }
             if (!t.incognito) s.row(Ic.INCOGNITO, "Открыть в инкогнито") { newTab(link, true); s.dismiss() }
-            if (VIDEO_EXT.matches(Uri.parse(link).path ?: "")) s.row(Ic.PLAY, "Открыть в плеере Polaris") {
+            if (VIDEO_EXT.matches(link.toUri().path ?: "")) s.row(Ic.PLAY, "Открыть в плеере Polaris") {
                 PlayerActivity.open(this, link, t.url, "", Incog.cookie(t.incognito, link), t.web?.settings?.userAgentString, t.incognito); s.dismiss()
             }
             s.row(Ic.COPY, "Копировать ссылку") { copy(link); s.dismiss() }
@@ -1123,7 +1138,7 @@ class MainActivity : Activity() {
     // ───────────────────────── downloads ─────────────────────────
 
     private fun onDownload(t: Tab, url: String, ua: String?, cd: String?, mime: String?, len: Long) {
-        if (UserScripts.isScriptUrl(android.net.Uri.parse(url).path) || UserScripts.isScriptUrl(URLUtil.guessFileName(url, cd, mime))) {
+        if (UserScripts.isScriptUrl(url.toUri().path) || UserScripts.isScriptUrl(URLUtil.guessFileName(url, cd, mime))) {
             offerInstall(url); return
         }
         if (url.startsWith("blob:") || url.startsWith("data:")) {
@@ -1133,10 +1148,10 @@ class MainActivity : Activity() {
         val name = URLUtil.guessFileName(url, cd, mime)
         val size = if (len > 0) android.text.format.Formatter.formatShortFileSize(this, len) else "размер неизвестен"
         val s = GlassSheet(this).title("Скачать файл?")
-        s.content.addView(label(this, "$name\n$size · ${Uri.parse(url).host}", 14f, p.dim).apply {
+        s.content.addView(label(this, "$name\n$size · ${url.toUri().host}", 14f, p.dim).apply {
             maxLines = 4; setPadding(dp(10), 0, dp(10), dp(10))
         })
-        val isVideo = mime?.startsWith("video/") == true || VIDEO_EXT.matches(Uri.parse(url).path ?: "")
+        val isVideo = mime?.startsWith("video/") == true || VIDEO_EXT.matches(url.toUri().path ?: "")
         if (isVideo) s.row(Ic.PLAY, "Смотреть в плеере Polaris") {
             PlayerActivity.open(this, url, t.url, name, Incog.cookie(t.incognito, url), ua, t.incognito); s.dismiss()
         }
@@ -1201,8 +1216,8 @@ class MainActivity : Activity() {
         super.onActionModeStarted(mode)
         if (prefs.astra && cur?.incognito != true) return
         val m = mode.menu
-        for (i in m.size() - 1 downTo 0) {
-            val it = m.getItem(i)
+        for (i in m.size - 1 downTo 0) {
+            val it = m[i]
             if (it.intent?.component?.packageName == Astra.PKG || it.intent?.`package` == Astra.PKG) m.removeItem(it.itemId)
         }
     }
@@ -1214,6 +1229,10 @@ class MainActivity : Activity() {
         val f = VideoFrame(this)
         f.addView(view, FrameLayout.LayoutParams(MATCH, MATCH))
         videoFrame = f
+        videoSize = Rational(16, 9)
+        f.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (videoFrame === f && !isInPictureInPictureMode) updatePipParams(true)
+        }
         videoCallback = cb
         root.addView(f, FrameLayout.LayoutParams(MATCH, MATCH))
         glassBar.hide()
@@ -1227,11 +1246,13 @@ class MainActivity : Activity() {
         speedIdx = 0
         // orient by video aspect
         main.postDelayed({
+            if (videoFrame !== f) return@postDelayed
             cur?.web?.evaluateJavascript(
                 "(function(){var e=document.fullscreenElement||document.webkitFullscreenElement;var v=e&&(e.tagName=='VIDEO'?e:e.querySelector('video'));" +
                         "if(!v){var a=document.querySelectorAll('video');for(var i=0;i<a.length;i++){if(!a[i].paused){v=a[i];break}}if(!v)v=a[0]}" +
                         "return v?(v.videoWidth+'x'+v.videoHeight):''})()"
             ) { r ->
+                if (videoFrame !== f) return@evaluateJavascript
                 val s = (JSONTokener(r).nextValue() as? String).orEmpty()
                 val parts = s.split('x').mapNotNull { it.toIntOrNull() }
                 if (parts.size == 2 && parts[0] > 0 && parts[1] > 0) {
@@ -1268,7 +1289,7 @@ class MainActivity : Activity() {
         f.webTools = controls
         if (!prefs.sp.getBoolean("videoPullHint", false) && cur?.incognito == false) {
             toast(this, "Панель Polaris — потяните вниз по центру верхней трети видео")
-            prefs.sp.edit().putBoolean("videoPullHint", true).apply()
+            prefs.sp.edit { putBoolean("videoPullHint", true) }
         }
     }
 
@@ -1307,6 +1328,7 @@ class MainActivity : Activity() {
             else -> videoSize
         }
         val b = PictureInPictureParams.Builder().setAspectRatio(ratio)
+        videoFrame?.pipSource(r)?.let { b.setSourceRectHint(it) }
         if (android.os.Build.VERSION.SDK_INT >= 31) b.setAutoEnterEnabled(auto).setSeamlessResizeEnabled(true)
         return b.build()
     }

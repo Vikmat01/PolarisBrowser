@@ -1,8 +1,5 @@
 package com.polaris.browser
 
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.content.edit
-
 import android.app.Activity
 import android.app.role.RoleManager
 import android.content.Intent
@@ -15,7 +12,11 @@ import android.webkit.CookieManager
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.widget.*
+import androidx.core.content.edit
+import androidx.core.net.toUri
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.isEmpty
 
 class SettingsActivity : Activity() {
     private lateinit var prefs: Prefs
@@ -202,7 +203,7 @@ class SettingsActivity : Activity() {
         section("Обновления") {
             item("Polaris Browser ${Updater.current(this@SettingsActivity)}", "Проверить обновления на GitHub") { Updater.manualCheck(this@SettingsActivity) }
             toggle("Проверять обновления автоматически", "Раз в 12 часов при запуске", prefs.sp.getBoolean("autoUpdate", true)) {
-                prefs.sp.edit().putBoolean("autoUpdate", it).apply()
+                prefs.sp.edit { putBoolean("autoUpdate", it) }
             }
             toggle("Только стабильные обновления", "Выключите, чтобы получать тестовые версии",
                 Updater.stableOnly(this@SettingsActivity)) { stable ->
@@ -210,13 +211,18 @@ class SettingsActivity : Activity() {
             }
             item("История изменений", "Все выпуски на GitHub") {
                 startActivity(Intent(this@SettingsActivity, MainActivity::class.java).setAction(Intent.ACTION_VIEW)
-                    .setData(android.net.Uri.parse(Updater.RELEASES_PAGE)))
+                    .setData(Updater.RELEASES_PAGE.toUri()))
             }
         }
         section("О приложении") {
+            if (Performance.available(this@SettingsActivity)) {
+                item("Диагностика производительности", if (Performance.running != null) "Идёт запись" else "Запись, автотест и экспорт JSON") {
+                    Performance.menu(this@SettingsActivity)
+                }
+            }
             item("Страница проекта", "github.com/${Updater.REPO}") {
                 startActivity(Intent(this@SettingsActivity, MainActivity::class.java).setAction(Intent.ACTION_VIEW)
-                    .setData(android.net.Uri.parse("https://github.com/${Updater.REPO}")))
+                    .setData("https://github.com/${Updater.REPO}".toUri()))
             }
             item("Движок", "${WebView.getCurrentWebViewPackage()?.let { "${it.packageName.substringAfterLast('.')} ${it.versionName}" } ?: "WebView"}") {}
         }
@@ -299,7 +305,7 @@ class SettingsActivity : Activity() {
 
     private inner class Section(val box: LinearLayout) {
         private fun divider() {
-            if (box.childCount == 0) return
+            if (box.isEmpty()) return
             box.addView(android.view.View(this@SettingsActivity).apply {
                 setBackgroundColor(if (p.dark) 0x14FFFFFF else 0x14000000)
             }, lp(MATCH, maxOf(1, dp(0.6f))).apply { marginStart = dp(16) })
@@ -388,6 +394,10 @@ class SettingsActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == Performance.EXPORT) {
+            if (resultCode == RESULT_OK) data?.data?.let { Performance.export(this, it) }
+            return
+        }
         if (requestCode == 2350) {
             val file = data?.data ?: return
             if (resultCode != RESULT_OK || file.scheme != "content") return

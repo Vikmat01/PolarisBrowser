@@ -3,6 +3,7 @@ package com.polaris.browser
 import android.content.Context
 import android.net.Uri
 import android.webkit.WebResourceResponse
+import androidx.core.content.edit
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.net.HttpURLConnection
@@ -188,7 +189,7 @@ object AdBlocker {
                     write(app, "privacy.txt", lines)
                     privacy = rules
                 }
-                prefs.sp.edit().putLong("privacyUpdated", System.currentTimeMillis()).apply()
+                prefs.sp.edit { putLong("privacyUpdated", System.currentTimeMillis()) }
                 privacyOk = true
             } catch (_: Exception) {
                 // Keep the last working list when a download fails.
