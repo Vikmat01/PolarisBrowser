@@ -19,6 +19,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 
 class SettingsActivity : Activity() {
     private lateinit var prefs: Prefs
+    private val backup by lazy { BackupUi(this) { render() } }
     private lateinit var list: LinearLayout
     private val p get() = Palette.cur
 
@@ -148,6 +149,10 @@ class SettingsActivity : Activity() {
                 else if (rm.isRoleHeld(RoleManager.ROLE_BROWSER)) toast(this@SettingsActivity, "Polaris уже браузер по умолчанию")
                 else startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
             }
+        }
+
+        section("Резервные копии") {
+            backup.settings { title, sub, click -> item(title, sub, click) }
         }
 
         section("Обновления") {
@@ -288,6 +293,7 @@ class SettingsActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (backup.result(requestCode, resultCode, data?.data)) return
         if (requestCode != 7 || resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         val dm = resources.displayMetrics
