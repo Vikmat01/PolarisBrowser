@@ -125,7 +125,7 @@ class MainActivity : Activity() {
     // pending
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     internal val prompts = PromptGate()
-    private var blockedUnsaved = 0L
+    private val blockedUnsaved = HitCounts()
     internal var desktopUa = ""
     internal var mobileUa = ""
     internal val readabilityJs by lazy { assets.open("Readability.js").bufferedReader().readText() }
@@ -564,6 +564,7 @@ class MainActivity : Activity() {
         }
         (backBtn.drawable as? IconDrawable)?.tint(if (t.web?.canGoBack() == true || t.parentId != -1L) fg else (fg and 0x55FFFFFF))
         if (t.isHome) {
+            addrIcon.contentDescription = "Поиск"
             addrText.swapText("Поиск")
             addrText.setTextColor(if (t.incognito) 0xB3FFFFFF.toInt() else p.dim)
             addrIcon.setImageDrawable(icon(this, if (t.incognito) Ic.INCOGNITO else Ic.SEARCH, if (t.incognito) Color.WHITE else p.accent))
@@ -571,7 +572,8 @@ class MainActivity : Activity() {
             addrText.swapText(t.host.ifEmpty { t.url })
             addrText.setTextColor(fg)
             val secure = t.url.startsWith("https://")
-            val shieldOn = prefs.adblock && !siteAllowed(t.host)
+            addrIcon.contentDescription = "Защита сайта и сведения о соединении"
+            val shieldOn = prefs.adblock && !siteAllowed(t, t.host)
             addrIcon.setImageDrawable(
                 when {
                     t.blocked > 0 && shieldOn -> icon(this, Ic.SHIELD, 0xFF2FBF71.toInt())
@@ -661,22 +663,20 @@ class MainActivity : Activity() {
 
     internal val httpOk = HashSet<String>()
     private fun flushBlocked() {
-        if (blockedUnsaved > 0) { prefs.blockedTotal = prefs.blockedTotal + blockedUnsaved; blockedUnsaved = 0 }
+        val changes = Hit.entries.associateWith { blockedUnsaved.take(it).toLong() }
+        val sum = changes.values.sum()
+        if (sum == 0L) return
+        val editor = prefs.sp.edit().putLong("blockedTotal", prefs.blockedTotal + sum)
+        changes.forEach { (hit, n) ->
+            val key = "hits_" + hit.name
+            editor.putLong(key, prefs.sp.getLong(key, 0) + n)
+        }
+        editor.apply()
     }
 
-    internal fun siteAllowed(host: String?): Boolean {
+    internal fun siteAllowed(t: Tab, host: String?): Boolean {
         if (host.isNullOrEmpty()) return false
-        val set = prefs.sp.getStringSet("allowSites", emptySet())!!
-        var h: String = host
-        while (h.contains('.')) { if (set.contains(h)) return true; h = h.substringAfter('.') }
-        return false
-    }
-
-    internal fun toggleSiteAllowed(host: String) {
-        val set = HashSet(prefs.sp.getStringSet("allowSites", emptySet())!!)
-        if (!set.remove(host)) set.add(host)
-        prefs.sp.edit().putStringSet("allowSites", set).apply()
-        cur?.web?.reload()
+        return matchingSite(host, if (t.incognito) t.privateExceptions else prefs.exceptions()) != null
     }
 
     // ───────────────────────── WebView ─────────────────────────
@@ -730,8 +730,8 @@ class MainActivity : Activity() {
         cur?.let { if (!it.isHome) it.web?.reload() }
     }
 
-    private fun injectCss(w: WebView, host: String?) {
-        if (!prefs.adblock || !prefs.cosmetic || siteAllowed(host)) return
+    private fun injectCss(t: Tab, w: WebView, host: String?) {
+        if (!prefs.adblock || !prefs.cosmetic || siteAllowed(t, host)) return
         if (AdBlocker.genericCss.isNotEmpty()) w.evaluateJavascript(AdBlocker.injectJs(AdBlocker.genericCss, "__pzg"), null)
         val site = AdBlocker.cssFor(host)
         if (site.isNotEmpty()) w.evaluateJavascript(AdBlocker.injectJs(site, "__pzs"), null)
@@ -750,6 +750,15 @@ class MainActivity : Activity() {
                 val q = req.url.getQueryParameter("q") ?: ""
                 if (q.isNotBlank()) main.post { load(t, resolve(q)) }
                 return true
+            }
+            if (req.isForMainFrame && req.hasGesture() && !req.isRedirect && req.method == "GET" &&
+                (scheme == "http" || scheme == "https") && !UserScripts.isScriptUrl(req.url.path) &&
+                !VIDEO_EXT.matches(req.url.path.orEmpty()) && !siteAllowed(t, pageHost)) {
+                val clean = cleanNavigation(t, url)
+                if (clean != url) {
+                    view.loadUrl(upgrade(t, clean), privacyHeaders())
+                    return true
+                }
             }
             if (scheme == "http" && req.isForMainFrame && prefs.httpsOnly) {
                 val host = req.url.host?.lowercase()
@@ -786,7 +795,7 @@ class MainActivity : Activity() {
             prompts.cancel(t)
             t.url = url
             pageHost = try { Uri.parse(url).host?.lowercase() } catch (_: Exception) { null }
-            t.blocked = 0
+            t.hits = HitCounts()
             t.readerable = false
             t.cmds.clear()
             t.favicon = favicon
@@ -803,7 +812,7 @@ class MainActivity : Activity() {
                 if (url.startsWith(Tab.HOME) || prefs.forceDark || (t.incognito && url.startsWith(Tab.HOME))) 0xFF0A0D15.toInt()
                 else Color.WHITE
             )
-            injectCss(view, pageHost)
+            injectCss(t, view, pageHost)
             if (cur === t) { scheduleSample(120); main.postDelayed({ if (cur === t) sampleTop() }, 700) }
         }
 
@@ -817,7 +826,7 @@ class MainActivity : Activity() {
                 t.title = ""
                 feedHome(t)
             } else {
-                injectCss(view, pageHost)
+                injectCss(t, view, pageHost)
                 if (prefs.javascript) {
                     view.evaluateJavascript(
                         "(function(){var m=document.querySelector('meta[name=theme-color]');return m?m.content:''})()"
@@ -853,11 +862,14 @@ class MainActivity : Activity() {
             }
             if (!prefs.adblock || req.isForMainFrame) return null
             val ph = pageHost
-            if (siteAllowed(ph)) return null
-            if (AdBlocker.isAd(req.url, ph)) {
-                t.blocked++
-                blockedUnsaved++
-                if (t.blocked == 1 || t.blocked % 10 == 0) main.post { if (cur === t) updateChrome() }
+            if (siteAllowed(t, ph)) return null
+            val counts = t.hits
+            val hit = AdBlocker.classify(req.url, ph, prefs)
+            if (hit != null) {
+                counts.record(hit)
+                if (!t.incognito) blockedUnsaved.record(hit)
+                val total = counts.total
+                if (total == 1 || total % 10 == 0) main.post { if (cur === t && t.hits === counts) updateChrome() }
                 return AdBlocker.empty()
             }
             return null
@@ -1569,16 +1581,6 @@ class MainActivity : Activity() {
     internal fun showSiteInfo() {
         val t = cur ?: return
         if (t.isHome) { openEdit(); return }
-        val s = GlassSheet(this).title(t.host)
-        val secure = t.url.startsWith("https://")
-        s.row(if (secure) Ic.LOCK else Ic.GLOBE, if (secure) "Соединение защищено" else "Соединение не защищено",
-            if (secure) "Данные шифруются (HTTPS)" else "Не вводите здесь пароли и карты") {}
-        val allowed = siteAllowed(t.host)
-        s.row(Ic.SHIELD, if (allowed || !prefs.adblock) "Блокировка выключена на этом сайте" else "Заблокировано на странице: ${t.blocked}",
-            if (!prefs.adblock) "Включите в настройках" else if (allowed) "Нажмите, чтобы включить" else "Нажмите, чтобы выключить для ${t.host}",
-            color = if (!allowed && prefs.adblock) 0xFF34C77B.toInt() else p.text) {
-            if (prefs.adblock) toggleSiteAllowed(t.host); s.dismiss()
-        }
-        s.show()
+        showProtection(t)
     }
 }

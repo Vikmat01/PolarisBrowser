@@ -27,7 +27,9 @@ class Tab(
     var progress: Int = 100
     var favicon: Bitmap? = null
     var thumb: Bitmap? = null
-    var blocked: Int = 0
+    @Volatile internal var hits = HitCounts()
+    val blocked get() = hits.total
+    internal val privateExceptions = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     var group = ""
     var groupColor = 0
     var pinned = false

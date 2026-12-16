@@ -40,14 +40,7 @@ internal fun MainActivity.configuredWeb(t: Tab): WebView? {
         try { WebViewCompat.addDocumentStartJavaScript(w, GPC_JS, setOf("*")) } catch (_: Exception) {}
     }
 
-    if (prefs.adblock && prefs.cosmetic && AdBlocker.genericCss.isNotEmpty() &&
-        WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
-    ) {
-        try {
-            WebViewCompat.addDocumentStartJavaScript(w, AdBlocker.injectJs(AdBlocker.genericCss, "__pzg"), setOf("*"))
-        } catch (_: Exception) {}
-    }
-
+    // Apply cosmetic rules at page commit, when the actual site's exception is known.
     return w
 }
 

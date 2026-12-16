@@ -14,8 +14,16 @@ import kotlin.concurrent.thread
  * plus element hiding (generic and per-site "##selector" rules).
  */
 object AdBlocker {
-    @Volatile private var block: Set<String> = emptySet()
-    @Volatile private var allow: Set<String> = emptySet()
+    @Volatile private var ads = DomainRules()
+    @Volatile private var privacy = DomainRules()
+    @Volatile private var custom = DomainRules()
+    val privacyCount get() = privacy.size
+    val customCount get() = custom.size
+    @Volatile var localLists: Map<String, Int> = emptyMap()
+        private set
+    private const val PRIVACY = "https://easylist.to/easylist/easyprivacy.txt"
+    private const val WEEK = 7L * 24 * 3600 * 1000
+    private val lock = Any()
     @Volatile var genericCss: String = ""; private set
     @Volatile private var siteCss: Map<String, String> = emptyMap()
     @Volatile var ruleCount = 0; private set
@@ -26,74 +34,182 @@ object AdBlocker {
         "https://easylist.to/easylist/easylist.txt",
     )
 
+    private fun seed(ctx: Context) = ctx.assets.open("adblock_seed.txt").bufferedReader().useLines {
+        it.map(String::trim).filter(String::isNotEmpty).toSet()
+    }
+
+    private fun cache(ctx: Context, name: String) = android.util.AtomicFile(File(ctx.filesDir, name))
+
+    private fun write(ctx: Context, name: String, lines: List<String>) {
+        val file = cache(ctx, name)
+        val out = file.startWrite()
+        try {
+            out.write(lines.joinToString("\n").toByteArray())
+            file.finishWrite(out)
+        } catch (e: Exception) {
+            file.failWrite(out)
+            throw e
+        }
+    }
+
+    private fun read(ctx: Context, name: String) = runCatching {
+        cache(ctx, name).openRead().bufferedReader().use { it.readLines() }
+    }.getOrDefault(emptyList())
+
+    private fun domains(lines: List<String>) = DomainRules().apply { lines.forEach { add(it) } }
+
     fun init(ctx: Context, prefs: Prefs) {
+        val app = ctx.applicationContext
         thread(name = "adblock-init") {
-            val seed = ctx.assets.open("adblock_seed.txt").bufferedReader().readLines()
-                .map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-            block = seed; ruleCount = seed.size
-            val cache = File(ctx.filesDir, "filters.txt")
-            if (cache.exists()) parse(cache.readLines(), seed)
-            val week = 7L * 24 * 3600 * 1000
-            if (!cache.exists() || System.currentTimeMillis() - prefs.listsUpdated > week) update(ctx, prefs, null)
-        }
-    }
-
-    fun update(ctx: Context, prefs: Prefs, done: ((Boolean) -> Unit)?) {
-        if (updating) return
-        updating = true
-        thread(name = "adblock-update") {
-            var ok = false
-            for (u in LISTS) {
-                try {
-                    val c = URL(u).openConnection() as HttpURLConnection
-                    c.connectTimeout = 15000; c.readTimeout = 30000
-                    c.setRequestProperty("User-Agent", "Mozilla/5.0 PolarisBrowser")
-                    if (c.responseCode == 200) {
-                        val lines = c.inputStream.bufferedReader().readLines()
-                        if (lines.size > 1000) {
-                            File(ctx.filesDir, "filters.txt").writeText(lines.joinToString("\n"))
-                            val seed = ctx.assets.open("adblock_seed.txt").bufferedReader().readLines()
-                                .map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-                            parse(lines, seed)
-                            prefs.listsUpdated = System.currentTimeMillis()
-                            ok = true
-                            break
-                        }
-                    }
-                } catch (_: Exception) {}
+            synchronized(lock) {
+                parse(read(app, "filters.txt"), seed(app))
+                privacy = domains(read(app, "privacy.txt"))
+                loadLocal(read(app, "custom.txt"))
             }
-            updating = false
-            done?.invoke(ok)
+            val now = System.currentTimeMillis()
+            if (ads.size == 0 || !File(app.filesDir, "filters.txt").exists() || now - prefs.listsUpdated > WEEK || privacy.size == 0 ||
+                now - prefs.sp.getLong("privacyUpdated", 0) > WEEK) update(app, prefs, null)
         }
     }
 
-    private val WHOLE_HOST_OPTS = setOf("third-party", "3p", "important", "all", "document", "doc")
+    private fun loadLocal(lines: List<String>) {
+        val rules = DomainRules()
+        val sizes = linkedMapOf<String, Int>()
+        var name = ""
+        for (line in lines) {
+            if (line.startsWith("! ")) name = line.drop(2)
+            else if (rules.add(line, true)) sizes[name] = sizes.getOrDefault(name, 0) + 1
+        }
+        localLists = sizes
+        custom = rules
+    }
+
+    private fun without(lines: List<String>, name: String): List<String> {
+        var keep = true
+        return lines.filter {
+            if (it.startsWith("! ")) keep = it.drop(2) != name
+            keep
+        }
+    }
+
+    fun importCustom(ctx: Context, input: java.io.InputStream, filename: String): Int {
+        val name = filename.filter { it >= ' ' && it !in '\u202a'..'\u202e' }.trim().take(80).ifEmpty { "Фильтры" }
+        val lines = linkedSetOf<String>()
+        val next = DomainRules()
+        var bytes = 0
+        input.bufferedReader().use { reader ->
+            val line = StringBuilder()
+            while (true) {
+                val ch = reader.read()
+                require(++bytes <= 4 * 1024 * 1024)
+                if (ch == -1 || ch == 10) {
+                    val raw = line.toString().trim()
+                    if (next.add(raw, true)) lines.add(raw)
+                    require(lines.size <= 50000)
+                    line.setLength(0)
+                    if (ch == -1) break
+                } else if (line.length <= 512) line.append(ch.toChar())
+            }
+        }
+        require(next.size > 0)
+        synchronized(lock) {
+            val merged = without(read(ctx, "custom.txt"), name) + "! $name" + lines
+            require(merged.count { it.startsWith("! ") } <= 10 && merged.size <= 50010)
+            require(merged.sumOf { it.length } <= 4000000)
+            write(ctx, "custom.txt", merged)
+            loadLocal(merged)
+        }
+        return next.size
+    }
+
+    fun removeCustom(ctx: Context, name: String) = synchronized(lock) {
+        val remaining = without(read(ctx, "custom.txt"), name)
+        write(ctx, "custom.txt", remaining)
+        loadLocal(remaining)
+    }
+
+    private fun download(url: String): List<String> {
+        val c = URL(url).openConnection() as HttpURLConnection
+        try {
+            c.connectTimeout = 15000
+            c.readTimeout = 30000
+            c.setRequestProperty("User-Agent", "Mozilla/5.0 PolarisBrowser")
+            require(c.responseCode == 200 && c.url.protocol == "https")
+            val lines = ArrayList<String>()
+            c.inputStream.bufferedReader().use { reader ->
+                val buffer = CharArray(16384)
+                val line = StringBuilder()
+                var length = 0
+                while (true) {
+                    val n = reader.read(buffer)
+                    if (n < 0) break
+                    length += n
+                    require(length <= 16000000)
+                    for (i in 0 until n) {
+                        if (buffer[i] == '\n') {
+                            require(lines.size < 350000)
+                            if (line.length <= 8192) lines.add(line.toString().trimEnd('\r'))
+                            line.setLength(0)
+                        } else if (line.length <= 8192) line.append(buffer[i])
+                    }
+                }
+                if (line.length in 1..8192) lines.add(line.toString())
+            }
+            require(lines.size in 1001..350000 && lines.first().startsWith("[Adblock"))
+            return lines
+        } finally { c.disconnect() }
+    }
+
+    @Synchronized fun update(ctx: Context, prefs: Prefs, done: ((Boolean) -> Unit)?) {
+        if (updating) { done?.invoke(false); return }
+        updating = true
+        val app = ctx.applicationContext
+        thread(name = "adblock-update") {
+            var adsOk = false
+            var privacyOk = false
+            try {
+                for (u in LISTS) {
+                    try {
+                        val lines = download(u)
+                        require(lines.count { it.startsWith("||") } > 500)
+                        synchronized(lock) {
+                            write(app, "filters.txt", lines)
+                            parse(lines, seed(app))
+                        }
+                        prefs.listsUpdated = System.currentTimeMillis()
+                        adsOk = true
+                        break
+                    } catch (_: Exception) {}
+                }
+                val lines = download(PRIVACY)
+                val rules = domains(lines)
+                require(rules.size > 1000)
+                synchronized(lock) {
+                    write(app, "privacy.txt", lines)
+                    privacy = rules
+                }
+                prefs.sp.edit().putLong("privacyUpdated", System.currentTimeMillis()).apply()
+                privacyOk = true
+            } catch (_: Exception) {
+                // Keep the last working list when a download fails.
+            } finally {
+                updating = false
+                done?.invoke(adsOk && privacyOk)
+            }
+        }
+    }
 
     private val SIMPLE_SEL = Regex("^[#.\\[a-zA-Z][^{}]*$")
 
     private fun parse(lines: List<String>, seed: Set<String>) {
-        val b = HashSet<String>(seed.size + 40000)
-        b.addAll(seed)
-        val a = HashSet<String>()
+        val rules = DomainRules(seed)
         val generic = StringBuilder()
         val site = HashMap<String, StringBuilder>()
         for (raw in lines) {
             val l = raw.trim()
             if (l.isEmpty() || l[0] == '!' || l[0] == '[') continue
             when {
-                l.startsWith("@@||") -> domainOf(l.substring(4))?.let { a.add(it) }
-                l.startsWith("||") -> {
-                    // Only whole-host rules ("||ads.example.com^"). Rules with a path
-                    // ("||cdn.site.ru/banners/") or limited to some request types must not
-                    // block the entire host — that broke sites (e.g. DNS lost its CSS).
-                    val body = l.substring(2).substringBefore('$')
-                    val opts = l.substringAfter('$', "").split(',').map { it.trim() }.filter { it.isNotEmpty() }
-                    if (!opts.all { it in WHOLE_HOST_OPTS }) continue
-                    val d = domainOf(body) ?: continue
-                    val rest = body.substring(d.length)
-                    if (rest.isNotEmpty() && rest != "^" && rest != "^|") continue
-                    b.add(d)
-                }
+                l.startsWith("@@||") || l.startsWith("||") -> rules.add(l)
                 l.startsWith("##") -> {
                     val sel = l.substring(2)
                     if (sel.length < 200 && SIMPLE_SEL.matches(sel) && !sel.contains(":-abp") && !sel.contains(":has-text") &&
@@ -104,7 +220,7 @@ object AdBlocker {
                 l.contains("##") && !l.contains("#@#") && !l.contains("#?#") && !l.contains("#$#") -> {
                     val doms = l.substringBefore("##")
                     val sel = l.substringAfter("##")
-                    if (sel.contains(":-abp") || sel.contains(":has-text") || sel.contains(":contains") ||
+                    if (sel.length > 512 || !SIMPLE_SEL.matches(sel) || sel.contains(":-abp") || sel.contains(":has-text") || sel.contains(":contains") ||
                         sel.contains(":xpath") || sel.contains(":upward") || sel.contains(":remove") || sel.contains(":style")) continue
                     for (d in doms.split(',')) {
                         val dd = d.trim()
@@ -114,47 +230,21 @@ object AdBlocker {
                 }
             }
         }
-        block = b; allow = a
+        ads = rules
         genericCss = generic.toString()
         siteCss = site.mapValues { it.value.toString() }
-        ruleCount = b.size + site.size
+        ruleCount = rules.size + site.size
     }
 
-    private fun domainOf(s: String): String? {
-        val end = s.indexOfFirst { it == '^' || it == '/' || it == '$' || it == ':' || it == '|' }
-        val d = (if (end >= 0) s.substring(0, end) else s).lowercase()
-        if (d.isEmpty() || d.contains('*') || !d.contains('.')) return null
-        return d
-    }
-
-    /** Rough registrable domain: a.dns-shop.ru and www.dns-shop.ru are the same site. */
-    private fun site(h: String): String {
-        val p = h.split('.')
-        if (p.size <= 2) return h
-        val sld = p[p.size - 2]
-        val n = if (sld.length <= 3 && sld in setOf("co", "com", "net", "org", "gov", "edu", "ac", "msk", "spb")) 3 else 2
-        return p.takeLast(n).joinToString(".")
-    }
-
-    private fun matches(set: Set<String>, host: String): Boolean {
-        var h = host
-        while (true) {
-            if (set.contains(h)) return true
-            val i = h.indexOf('.')
-            if (i < 0 || i == h.length - 1) return false
-            h = h.substring(i + 1)
-            if (!h.contains('.')) return false
+    internal fun classify(url: Uri, pageHost: String?, prefs: Prefs): Hit? {
+        val host = url.host?.lowercase()?.trimEnd('.') ?: return null
+        val third = pageHost != null && siteKey(host) != siteKey(pageHost.lowercase().trimEnd('.'))
+        return when {
+            prefs.useCustom && custom.blocks(host, third) -> Hit.CUSTOM
+            prefs.usePrivacy && (third || prefs.firstPartyPrivacy) && privacy.blocks(host, third) -> Hit.TRACKER
+            ads.blocks(host, third) -> Hit.AD
+            else -> null
         }
-    }
-
-    fun isAd(url: Uri, pageHost: String?): Boolean {
-        val host = url.host?.lowercase() ?: return false
-        if (pageHost != null && site(host) == site(pageHost.lowercase())) {
-            // First-party requests: block only if the exact host is listed (e.g. ads.site.com)
-            if (!block.contains(host)) return false
-        }
-        if (matches(allow, host)) return false
-        return matches(block, host)
     }
 
     fun cssFor(host: String?): String {
