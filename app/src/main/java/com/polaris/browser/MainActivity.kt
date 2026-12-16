@@ -190,6 +190,8 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        samplingActive = true
+        scheduleSample(320)
         acceptRestoredTabs()
         if (::glassBar.isInitialized) { glassBar.setIdleRefresh(true); glassBar.kick(800) }
         split.other?.web?.onResume()
@@ -203,6 +205,9 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        samplingActive = false
+        main.removeCallbacks(sampleRunnable)
+        sampleAt = 0L
         if (::glassBar.isInitialized) glassBar.setIdleRefresh(false)
         if (!isInPictureInPictureMode) cur?.web?.onPause()
         split.other?.web?.onPause()
@@ -323,10 +328,31 @@ class MainActivity : Activity() {
     private fun isDarkColor(c: Int): Boolean = Palette.luma(c) < 140
 
     // ── status bar follows the page: sample the colour right under it ──
-    private val sampleRunnable = Runnable { sampleTop() }
-    internal fun scheduleSample(delay: Long) { main.removeCallbacks(sampleRunnable); main.postDelayed(sampleRunnable, delay) }
+    private var samplingActive = false
+    private var sampleAt = 0L
+    private val sampleRunnable = object : Runnable {
+        override fun run() {
+            if (android.os.SystemClock.uptimeMillis() < sampleAt) {
+                main.postAtTime(this, sampleAt)
+                return
+            }
+            sampleAt = 0L
+            sampleTop()
+        }
+    }
+
+    internal fun scheduleSample(delay: Long) {
+        val next = android.os.SystemClock.uptimeMillis() + delay
+        // Scrolling extends the deadline without removing and reposting on every frame.
+        if (sampleAt == 0L || next < sampleAt) {
+            if (sampleAt != 0L) main.removeCallbacks(sampleRunnable)
+            main.postAtTime(sampleRunnable, next)
+        }
+        sampleAt = next
+    }
 
     private fun sampleTop() {
+        if (!samplingActive) return
         val t = cur ?: return
         if (t.isHome || videoFrame != null || editPanel != null || statusTop <= 0 || isInPictureInPictureMode) return
         val w = root.width
