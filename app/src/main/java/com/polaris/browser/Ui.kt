@@ -1,9 +1,6 @@
 package com.polaris.browser
 
-import androidx.core.view.WindowInsetsCompat
-
 import android.animation.ValueAnimator
-import androidx.core.animation.doOnEnd
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Dialog
@@ -12,17 +9,23 @@ import android.content.res.ColorStateList
 import android.graphics.*
 import android.graphics.drawable.*
 import android.os.Build
-import android.text.TextUtils
-import android.util.TypedValue
-import android.view.*
-import android.view.animation.DecelerateInterpolator
-import android.view.animation.OvershootInterpolator
-import android.view.animation.PathInterpolator
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.*
 import android.view.Choreographer
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
+import android.view.animation.PathInterpolator
 import android.widget.*
+import androidx.core.animation.doOnEnd
+import androidx.core.content.edit
+import androidx.core.graphics.drawable.toDrawable
+import androidx.core.graphics.withClip
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
 import kotlin.math.abs
 
 val Context.density get() = resources.displayMetrics.density
@@ -322,7 +325,7 @@ class LiquidFrame(ctx: Context, private val jelly: Boolean = false) : FrameLayou
         val r = shapeBounds(); shapeF.set(r)
         val rad = r.height() / 2f
         clip.reset(); clip.addRoundRect(shapeF, rad, rad, Path.Direction.CW)
-        c.save(); c.clipPath(clip); super.dispatchDraw(c); c.restore()
+        c.withClip(clip) { super.dispatchDraw(c) }
     }
 
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {
@@ -474,7 +477,7 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
                     params.leftMargin = act.dp(8)
                     params.rightMargin = act.dp(8)
                     card.clipBounds = null
-                    params.gravity = Gravity.BOTTOM or Gravity.RIGHT
+                    params.gravity = Gravity.BOTTOM or Gravity.END
                     params.width = if (menu && wide) minOf(act.dp(400), width - act.dp(16)) else MATCH
                     card.layoutParams = params
                 }
@@ -559,7 +562,7 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
         root.setOnClickListener { dismiss() }
         setContentView(root)
         window?.apply {
-            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
             setLayout(MATCH, MATCH)
             androidx.core.view.WindowCompat.setDecorFitsSystemWindows(this, false)
             statusBarColor = Color.TRANSPARENT
@@ -871,12 +874,12 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
         frame.addView(content, FrameLayout.LayoutParams(MATCH, WRAP))
         frame.addView(miniLabel, FrameLayout.LayoutParams(MATCH, MATCH))
         frame.addView(ring, FrameLayout.LayoutParams(act.dp(15), act.dp(15), Gravity.CENTER).apply { topMargin = 0 })
-        content.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (miniLabel.visibility == View.VISIBLE) placeLabel() }
+        content.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (miniLabel.isVisible) placeLabel() }
         setContentView(frame)
         window?.let { requestMaxRefresh(it) }
         window?.apply {
             fill = GradientDrawable().apply { cornerRadius = act.dp(radiusDp).toFloat() }
-            setBackgroundDrawable(if (Lens.supported) ColorDrawable(Color.TRANSPARENT) else fill)
+            setBackgroundDrawable(if (Lens.supported) Color.TRANSPARENT.toDrawable() else fill)
             androidx.core.view.WindowCompat.setDecorFitsSystemWindows(this, false)
             clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -1082,7 +1085,7 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
 
     private fun setDock(d: Int) {
         dock = d
-        act.getSharedPreferences("bar", 0).edit().putInt("dock", d).apply()
+        act.getSharedPreferences("bar", 0).edit { putInt("dock", d) }
         morph(1f, d, 460, OvershootInterpolator(1.2f))
     }
 

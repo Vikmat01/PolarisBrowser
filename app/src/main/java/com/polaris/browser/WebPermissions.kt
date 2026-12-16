@@ -2,8 +2,8 @@ package com.polaris.browser
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.webkit.*
+import androidx.core.net.toUri
 
 private var nextCode = 1000
 
@@ -34,7 +34,7 @@ private fun MainActivity.askSite(tab: Tab, request: Any, title: String, message:
 }
 
 internal fun MainActivity.requestGeo(tab: Tab, origin: String, callback: GeolocationPermissions.Callback) {
-    val host = Uri.parse(origin).host ?: origin
+    val host = origin.toUri().host ?: origin
     askSite(tab, callback, "Доступ к геопозиции", "$host хочет знать, где вы находитесь.",
         listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) {
         callback.invoke(origin, it, false)

@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
-import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -19,6 +18,8 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.annotation.OptIn
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.MediaItem
@@ -45,7 +46,7 @@ class PlayerActivity : Activity() {
     companion object {
         fun open(ctx: Context, url: String, referer: String?, title: String?, cookie: String?, ua: String?, incognito: Boolean = false) {
             ctx.startActivity(Intent(ctx, PlayerActivity::class.java).apply {
-                data = Uri.parse(url)
+                data = url.toUri()
                 putExtra("incognito", incognito)
                 putExtra("referer", referer); putExtra("title", title)
                 putExtra("cookie", cookie); putExtra("ua", ua)
@@ -117,6 +118,9 @@ class PlayerActivity : Activity() {
         })
         pv.setOnTouchListener { v, e -> gd.onTouchEvent(e); false }
 
+        frame.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (!isInPictureInPictureMode) updatePip()
+        }
         setContentView(frame)
         startPlayer(intent)
     }
@@ -160,7 +164,7 @@ class PlayerActivity : Activity() {
                 updatePip()
             }
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_ENDED) prefs.sp.edit().remove(key).apply()
+                if (state == Player.STATE_ENDED) prefs.sp.edit { remove(key) }
             }
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 toast(this@PlayerActivity, "Не удалось воспроизвести: ${error.errorCodeName}")
@@ -189,6 +193,7 @@ class PlayerActivity : Activity() {
             else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
         }
         pv.resizeMode = resizeMode
+        updatePip()
         frame.show(Ic.DESKTOP, when (resizeMode) {
             AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> "Заполнить"
             AspectRatioFrameLayout.RESIZE_MODE_FILL -> "Растянуть"
@@ -208,6 +213,7 @@ class PlayerActivity : Activity() {
         val r = aspect.toFloat()
         val ratio = when { r > 2.39f -> Rational(239, 100); r < 1 / 2.39f -> Rational(100, 239); else -> aspect }
         val b = PictureInPictureParams.Builder().setAspectRatio(ratio)
+        frame.pipSource(r, resizeMode == AspectRatioFrameLayout.RESIZE_MODE_FIT)?.let { b.setSourceRectHint(it) }
         if (Build.VERSION.SDK_INT >= 31) b.setAutoEnterEnabled(true).setSeamlessResizeEnabled(true)
         return b.build()
     }
@@ -241,7 +247,7 @@ class PlayerActivity : Activity() {
         if (incognito) return
         val p = player ?: return
         if (p.duration > 60_000 && p.currentPosition < p.duration - 15_000)
-            prefs.sp.edit().putLong(key, p.currentPosition).apply()
+            prefs.sp.edit { putLong(key, p.currentPosition) }
     }
 
     override fun onDestroy() {

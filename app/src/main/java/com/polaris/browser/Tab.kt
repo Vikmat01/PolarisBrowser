@@ -2,6 +2,7 @@ package com.polaris.browser
 
 import android.graphics.Bitmap
 import android.webkit.WebView
+import androidx.core.net.toUri
 
 class Tab(
     val id: Long,
@@ -46,7 +47,7 @@ class Tab(
     val isHome get() = url.isEmpty() || url.startsWith(HOME)
 
     val host: String
-        get() = try { android.net.Uri.parse(url).host?.removePrefix("www.") ?: "" } catch (_: Exception) { "" }
+        get() = try { url.toUri().host?.removePrefix("www.") ?: "" } catch (_: Exception) { "" }
 
     val displayTitle: String
         get() = when {

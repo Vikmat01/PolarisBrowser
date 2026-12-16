@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.*
 import android.widget.*
+import androidx.core.graphics.createBitmap
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -113,7 +114,7 @@ private fun MainActivity.capture(t: Tab) {
     if (w.width <= 0 || w.height <= 0) return
     try {
         val s = TabMemory.previewScale(w.width, w.height)
-        val b = Bitmap.createBitmap((w.width * s).toInt(), (w.height * s).toInt(), Bitmap.Config.RGB_565)
+        val b = createBitmap((w.width * s).toInt(), (w.height * s).toInt(), Bitmap.Config.RGB_565)
         val c = Canvas(b)
         c.scale(s, s)
         c.translate(-w.scrollX.toFloat(), -w.scrollY.toFloat())

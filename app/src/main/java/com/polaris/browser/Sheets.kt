@@ -13,8 +13,9 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
-import androidx.core.widget.doAfterTextChanged
+import androidx.core.net.toUri
 import androidx.core.view.doOnLayout
+import androidx.core.widget.doAfterTextChanged
 
 // ───────────────────────── main menu ─────────────────────────
 
@@ -246,7 +247,7 @@ fun MainActivity.showTabs() {
             b.isSelected = sel
             b.background = if (sel) glass(this, 16f, p, strong = true) else null
             b.setTextColor(if (sel) (if (inc) p.incognito else p.text) else p.dim)
-            b.text = (if (inc) "Инкогнито" else "Вкладки") + " · " + tabs.count { it.incognito == inc }
+            b.text = getString(if (inc) R.string.private_tab_count else R.string.tab_count, tabs.count { it.incognito == inc })
         }
         grid.removeAllViews()
         Incog.secure(s.window, showInc || cur?.incognito == true)
@@ -550,7 +551,7 @@ fun MainActivity.showLibrary(startTab: Int) {
                     }
                     if (day != lastDay) { header(day); lastDay = day }
                     val time = DateUtils.formatDateTime(this, e.ts, DateUtils.FORMAT_SHOW_TIME)
-                    entryRow(Ic.HISTORY, e.title.ifBlank { e.url }, "$time · ${Uri.parse(e.url).host?.removePrefix("www.") ?: ""}",
+                    entryRow(Ic.HISTORY, e.title.ifBlank { e.url }, "$time · ${e.url.toUri().host?.removePrefix("www.") ?: ""}",
                         { open(e.url) }, null, { db.deleteHistory(e.id); render() })
                 }
                 footer.addView(TextView(this).apply {
@@ -586,7 +587,7 @@ fun MainActivity.showLibrary(startTab: Int) {
                             if (job.state != Downloader.DONE && job.state != Downloader.FAILED) live = true
                             mime = job.mime
                         } else when (d.state) {
-                            Downloader.DONE -> { status = "Готово · ${Downloader.fmt(this, d.total)}"; local = Uri.parse(d.uri) }
+                            Downloader.DONE -> { status = "Готово · ${Downloader.fmt(this, d.total)}"; local = d.uri.toUri() }
                             else -> status = "Прервана · нажмите, чтобы повторить"
                         }
                         if (!checking && local == null && (job == null || job.state == Downloader.FAILED)) retry = {

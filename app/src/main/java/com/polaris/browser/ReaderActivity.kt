@@ -1,11 +1,7 @@
 package com.polaris.browser
 
-import androidx.core.view.WindowInsetsCompat
-
 import android.app.Activity
 import android.content.Intent
-import android.graphics.Color
-import android.net.Uri
 import android.os.Bundle
 import android.text.Html
 import android.util.TypedValue
@@ -17,6 +13,9 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.graphics.toColorInt
+import androidx.core.net.toUri
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import org.json.JSONObject
 
@@ -106,8 +105,8 @@ class ReaderActivity : Activity() {
             ${data.optString("c")}
             </body></html>
         """.trimIndent()
-        web.setBackgroundColor(Color.parseColor(bg))
-        window.decorView.setBackgroundColor(Color.parseColor(bg))
+        web.setBackgroundColor(bg.toColorInt())
+        window.decorView.setBackgroundColor(bg.toColorInt())
         web.loadDataWithBaseURL(url, html, "text/html", "utf-8", null)
         WindowInsetsControllerCompat(window, window.decorView).apply {
             isAppearanceLightStatusBars = false; isAppearanceLightNavigationBars = false
@@ -122,7 +121,7 @@ class ReaderActivity : Activity() {
         bar.elevation = dp(8).toFloat()
         bar.setPadding(dp(4), dp(4), dp(4), dp(4))
         bar.addView(iconButton(this, Ic.BACK, color = p.text) { finish() })
-        bar.addView(label(this, Uri.parse(url).host?.removePrefix("www.") ?: "", 14.5f, p.dim).apply {
+        bar.addView(label(this, url.toUri().host?.removePrefix("www.") ?: "", 14.5f, p.dim).apply {
             maxLines = 1; gravity = Gravity.CENTER
         }, lp(0, WRAP, 1f))
         bar.addView(iconButton(this, Ic.TEXT, color = p.text) { settings() })

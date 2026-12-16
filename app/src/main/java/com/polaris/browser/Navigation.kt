@@ -1,7 +1,7 @@
 package com.polaris.browser
 
-import android.net.Uri
 import android.webkit.*
+import androidx.core.net.toUri
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -41,7 +41,7 @@ internal fun MainActivity.privacyHeaders(): Map<String, String> = if (prefs.gpc)
 /** HTTPS-first: plain http addresses of public sites are tried over https first. */
 internal fun MainActivity.upgrade(t: Tab, url: String): String {
     if (!prefs.httpsOnly || !url.startsWith("http://", true)) return url
-    val host = Uri.parse(url).host?.lowercase() ?: return url
+    val host = url.toUri().host?.lowercase() ?: return url
     if (host in httpOk || !host.contains('.') || host.endsWith(".local") || host.endsWith(".lan") ||
         host.endsWith(".home") || host.endsWith(".internal") || Regex("^[0-9.]+$|:").containsMatchIn(host)) return url
     t.upgrading = host
@@ -90,7 +90,7 @@ internal fun MainActivity.feedHome(t: Tab) {
 
 internal fun MainActivity.cleanNavigation(t: Tab, url: String): String {
     if (!prefs.cleanLinks || '?' !in url || !isWebUrl(url)) return url
-    val uri = Uri.parse(url)
+    val uri = url.toUri()
     if (siteAllowed(t, uri.host) || UserScripts.isScriptUrl(uri.path)) return url
     return CleanLink.clean(url)
 }

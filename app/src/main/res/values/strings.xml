@@ -1,0 +1,9 @@
+<resources>
+    <string name="download_percent">Загрузка %1$d%%</string>
+    <string name="tab_count">Вкладки · %1$d</string>
+    <string name="private_tab_count">Инкогнито · %1$d</string>
+    <string name="brighter">Увеличить яркость</string>
+    <string name="dimmer">Уменьшить яркость</string>
+    <string name="louder">Увеличить громкость</string>
+    <string name="quieter">Уменьшить громкость</string>
+</resources>
