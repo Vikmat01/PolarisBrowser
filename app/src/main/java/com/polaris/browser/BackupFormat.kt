@@ -48,6 +48,18 @@ internal object BackupFormat {
         return out.toByteArray()
     }
 
+    fun matches(input: InputStream, expected: ByteArray): Boolean {
+        val buffer = ByteArray(16384)
+        var offset = 0
+        while (offset < expected.size) {
+            val n = input.read(buffer, 0, minOf(buffer.size, expected.size - offset))
+            if (n <= 0) return false
+            for (i in 0 until n) if (buffer[i] != expected[offset + i]) return false
+            offset += n
+        }
+        return input.read() == -1
+    }
+
     private fun derive(password: CharArray, salt: ByteArray): ByteArray {
         val spec = PBEKeySpec(password, salt, 600000, 256)
         return try {

@@ -20,16 +20,17 @@ internal class BackupUi(private val a: Activity, private val refresh: () -> Unit
     private var export: ByteArray? = null
     private val create = 233
     private val load = 234
+    private val verify = 235
     private var busy = false
 
     fun settings(add: (String, String, () -> Unit) -> Unit) {
         add("Создать копию", "Закладки, вкладки, настройки и расширения") { make(false) }
-        add("Восстановить из файла", "Выберите данные после ввода пароля") {
-            launch(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "*/*"
-            }, load)
-        }
+        fun pick(code: Int) = launch(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }, code)
+        add("Проверить копию", "Проверка пароля и файла без восстановления") { pick(verify) }
+        add("Восстановить из файла", "Выберите данные после ввода пароля") { pick(load) }
         val on = DailyBackup.enabled(ctx)
         add("Ежедневная копия", if (on) "Включена · Отключить" else "Выключена · Хранится на устройстве") {
             if (!on) make(true) else work("Не удалось отключить расписание", { DailyBackup.disable(ctx) }) { refresh() }
@@ -43,6 +44,7 @@ internal class BackupUi(private val a: Activity, private val refresh: () -> Unit
                     sheet.dismiss()
                     work("Не удалось прочитать копию", { DailyBackup.read(ctx) }, ::save)
                 }
+                sheet.row(Ic.LOCK, "Проверить копию") { sheet.dismiss(); unlock(null, true) }
                 sheet.row(Ic.CHECK, "Восстановить") { sheet.dismiss(); unlock(null) }
                 sheet.show()
             }
@@ -149,20 +151,29 @@ internal class BackupUi(private val a: Activity, private val refresh: () -> Unit
     }
 
     fun result(request: Int, result: Int, uri: Uri?): Boolean {
-        if (request != load && request != create) return false
+        if (request != load && request != create && request != verify) return false
         val bytes = export
         export = null
         if (result != Activity.RESULT_OK || uri == null) return true
         if (uri.scheme != "content") { toast(a, "Выберите файл через системный диалог"); return true }
-        if (request == load) unlock(uri)
+        if (request != create) unlock(uri, request == verify)
         else if (bytes == null) toast(a, "Повторите создание копии")
         else work("Не удалось записать файл", {
             requireNotNull(ctx.contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
-        }) { toast(a, "Копия сохранена") }
+            runCatching {
+                ctx.contentResolver.openInputStream(uri)?.use { BackupFormat.matches(it, bytes) }
+            }.getOrNull()
+        }) { status ->
+            toast(a, when (status) {
+                true -> "Копия сохранена и проверена"
+                false -> "Файл не совпадает с копией. Сохраните заново"
+                null -> "Файл записан. Проверьте копию перед удалением данных"
+            })
+        }
         return true
     }
 
-    private fun unlock(uri: Uri?) {
+    private fun unlock(uri: Uri?, verifyOnly: Boolean = false) {
         password("Открыть копию", false) { pass ->
             work("Проверьте пароль и файл копии. Максимальный размер — 8 МБ.", {
                 try {
@@ -170,8 +181,27 @@ internal class BackupUi(private val a: Activity, private val refresh: () -> Unit
                         requireNotNull(ctx.contentResolver.openInputStream(uri)).use(BackupFormat::read)
                     BackupFormat.open(bytes, pass)
                 } finally { pass.fill(0.toChar()) }
-            }, ::choose)
+            }) { data -> if (verifyOnly) report(data) else choose(data) }
         }
+    }
+
+    private fun report(data: BrowserCopy) {
+        val sheet = GlassSheet(a).title("Копия читается")
+        val groups = data.tabs.map { it.group }.filter { it.isNotBlank() }.distinct().size
+        val message = """
+            Пароль верный. Целостность файла подтверждена.
+
+            Закладки · ${data.bookmarks.size}
+            Вкладки · ${data.tabs.size}
+            Группы · $groups
+            Настройки · ${data.options.size}
+            Скрипты и стили · ${data.scripts.size}
+
+            Данные браузера не изменены.
+        """.trimIndent()
+        sheet.content.addView(label(a, message, 15f, Palette.cur.text).apply { maxLines = 16 })
+        sheet.row(Ic.CHECK, "Готово") { sheet.dismiss() }
+        showForm(sheet)
     }
 
     private fun choose(data: BrowserCopy) {

@@ -6,7 +6,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
-import android.util.AtomicFile
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import android.util.Base64
 import java.io.File
 import java.security.KeyStore
@@ -20,22 +21,26 @@ internal object DailyBackup {
     private const val JOB = 23301
     private const val ALIAS = "polaris.daily.v1"
     private fun store() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-    private fun file(c: Context) = AtomicFile(File(c.noBackupFilesDir, "daily.polaris"))
+    private fun file(c: Context) = File(c.noBackupFilesDir, "daily.polaris")
     private fun prefs(c: Context) = c.getSharedPreferences(ALIAS, Context.MODE_PRIVATE)
     fun enabled(c: Context) = prefs(c).contains("wrapped")
-    fun last(c: Context) = file(c).baseFile.lastModified()
+    fun last(c: Context) = file(c).lastModified()
     fun failed(c: Context) = prefs(c).getBoolean("failed", false)
-    @Synchronized fun read(c: Context) = file(c).openRead().use(BackupFormat::read)
+    @Synchronized fun read(c: Context) = file(c).inputStream().use(BackupFormat::read)
 
     @Synchronized private fun write(c: Context, bytes: ByteArray) {
         val dest = file(c)
-        val out = dest.startWrite()
+        val staged = File(c.noBackupFilesDir, "daily.polaris.new")
         try {
-            out.write(bytes)
-            dest.finishWrite(out)
-        } catch (e: Exception) {
-            dest.failWrite(out)
-            throw e
+            staged.outputStream().use { out ->
+                out.write(bytes)
+                out.fd.sync()
+            }
+            check(staged.inputStream().use { BackupFormat.matches(it, bytes) })
+            Files.move(staged.toPath(), dest.toPath(), StandardCopyOption.ATOMIC_MOVE,
+                StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            staged.delete()
         }
     }
 

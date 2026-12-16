@@ -21,14 +21,8 @@ internal object BrowserBackup {
         val marks = Db(ctx).use { db ->
             db.bookmarks().filter { BackupFormat.safeAddress(it.url) }.map { SavedLink(it.url, it.title) }
         }
-        val session = JSONArray(prefs.session.ifEmpty { "[]" })
-        val tabs = (0 until session.length()).mapNotNull { i ->
-            val t = session.getJSONObject(i)
-            val url = t.optString("u")
-            if (t.optBoolean("incognito") || (url.isNotEmpty() && !BackupFormat.safeAddress(url))) null
-            else SavedLink(url, t.optString("t"), t.optString("group"), t.optInt("color").coerceIn(0,4),
-                t.optBoolean("pin"), t.optBoolean("desktop"), t.optInt("y").coerceAtLeast(0))
-        }
+        val tabs = savedTabs(JSONArray(prefs.session.ifEmpty { "[]" }))
+            .filter { it.url.isEmpty() || BackupFormat.safeAddress(it.url) }
         val options = mapOf("engine" to prefs.engine, "glass" to prefs.glass, "accent" to prefs.accent,
             "textZoom" to prefs.textZoom.toString(), "homeAnim" to prefs.homeAnim.toString(),
             "forceDark" to prefs.forceDark.toString(), "pullToRefresh" to prefs.pullToRefresh.toString(),
@@ -42,7 +36,7 @@ internal object BrowserBackup {
         val edit = prefs.sp.edit()
         if (selected[1]) {
             val pending = JSONArray(prefs.sp.getString(PENDING, "[]"))
-            data.tabs.forEach { t ->
+            missingTabs(savedTabs(pending), data.tabs).forEach { t ->
                 pending.put(JSONObject().put("u", t.url).put("t", t.title).put("group", t.group)
                     .put("color", t.color).put("pin", t.pinned).put("desktop", t.desktop).put("y", t.y))
             }
@@ -81,25 +75,30 @@ internal object BrowserBackup {
     }
 }
 
-// Add lazy tabs to the live activity, without navigating or replacing an open session.
+private fun savedTabs(array: JSONArray): List<SavedLink> =
+    (0 until array.length()).mapNotNull { i ->
+        val t = array.getJSONObject(i)
+        if (t.optBoolean("incognito")) null else SavedLink(t.optString("u"), t.optString("t"),
+            t.optString("group").take(40), t.optInt("color").coerceIn(0, 4), t.optBoolean("pin"),
+            t.optBoolean("desktop"), t.optInt("y").coerceAtLeast(0))
+    }
+
+// Apply pending tabs to the live activity without navigating or replacing the current page.
 internal fun MainActivity.acceptRestoredTabs() {
     val raw = prefs.sp.getString(BrowserBackup.PENDING, null) ?: return
-    val array = JSONArray(raw)
-    val existing = tabs.filterNot { it.incognito }.mapTo(mutableSetOf()) {
-        (it.web?.url ?: it.pendingUrl ?: it.url) to it.group
+    val existing = tabs.filterNot { it.incognito }.map { t ->
+        val url = (t.web?.url ?: t.pendingUrl ?: t.url).takeIf(::isWebUrl).orEmpty()
+        SavedLink(url, t.title, t.group, t.groupColor, t.pinned, t.desktop,
+            if (t.restoreUrl == url) t.restoreY else t.web?.scrollY ?: 0)
     }
-    for (i in 0 until array.length()) {
-        val o = array.getJSONObject(i)
-        val url = o.getString("u")
-        val group = o.getString("group")
-        if (!existing.add(url to group)) continue
-        tabs.add(Tab(Tab.nextId(), false, url).apply {
-            title = o.getString("t")
-            this.group = group
-            groupColor = o.getInt("color")
-            pinned = o.getBoolean("pin")
-            desktop = o.getBoolean("desktop")
-            rememberPosition(url, o.getInt("y"))
+    for (saved in missingTabs(existing, savedTabs(JSONArray(raw)))) {
+        tabs.add(Tab(Tab.nextId(), false, saved.url).apply {
+            title = saved.title
+            group = saved.group
+            groupColor = saved.color
+            pinned = saved.pinned
+            desktop = saved.desktop
+            rememberPosition(saved.url, saved.y)
         })
     }
     saveSession()
