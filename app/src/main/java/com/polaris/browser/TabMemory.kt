@@ -5,6 +5,12 @@ internal object TabMemory {
     const val THUMB_BYTES = 6 * 1024 * 1024
     const val HISTORY_BYTES = 2 * 1024 * 1024
 
+    fun previewBudget(lowRam: Boolean, background: Boolean) = when {
+        background -> THUMB_BYTES / 3
+        lowRam -> THUMB_BYTES / 2
+        else -> THUMB_BYTES
+    }
+
     fun eligible(idle: Long, active: Boolean, privateTab: Boolean, busy: Boolean, pressure: Boolean) =
         !active && !privateTab && !busy && idle >= (if (pressure) 30_000L else IDLE_MS)
 

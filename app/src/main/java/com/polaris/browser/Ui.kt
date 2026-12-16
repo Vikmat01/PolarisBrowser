@@ -52,6 +52,14 @@ val ACCENTS = listOf(
         intArrayOf(0xFFD3F78E.toInt(), 0xFFB0F2C2.toInt(), 0xFFFBEA84.toInt()), intArrayOf(0xFF3A5E10.toInt(), 0xFF14613A.toInt(), 0xFF6B4B10.toInt())),
     Accent("graphite", "Графит", 0xFF3F4856.toInt(), 0xFFD5DCE6.toInt(),
         intArrayOf(0xFFDCE0E7.toInt(), 0xFFC9CED8.toInt(), 0xFFE6E9EF.toInt()), intArrayOf(0xFF20252E.toInt(), 0xFF323A47.toInt(), 0xFF15181E.toInt())),
+    Accent("ice", "Лёд", 0xFF87E3FF.toInt(), 0xFF87E3FF.toInt(),
+        intArrayOf(0xFF16476A.toInt(), 0xFF173C8C.toInt(), 0xFF0C626A.toInt()), intArrayOf(0xFF16476A.toInt(), 0xFF173C8C.toInt(), 0xFF0C626A.toInt())),
+    Accent("lavender", "Лаванда", 0xFFDBBCFF.toInt(), 0xFFDBBCFF.toInt(),
+        intArrayOf(0xFF523790.toInt(), 0xFF584275.toInt(), 0xFF294370.toInt()), intArrayOf(0xFF523790.toInt(), 0xFF584275.toInt(), 0xFF294370.toInt())),
+    Accent("amber", "Янтарь", 0xFFFFD477.toInt(), 0xFFFFD477.toInt(),
+        intArrayOf(0xFF86511E.toInt(), 0xFF924029.toInt(), 0xFF604A16.toInt()), intArrayOf(0xFF86511E.toInt(), 0xFF924029.toInt(), 0xFF604A16.toInt())),
+    Accent("powder", "Пудра", 0xFFFFBCCE.toInt(), 0xFFFFBCCE.toInt(),
+        intArrayOf(0xFF753A63.toInt(), 0xFF8B3749.toInt(), 0xFF51416E.toInt()), intArrayOf(0xFF753A63.toInt(), 0xFF8B3749.toInt(), 0xFF51416E.toInt())),
 )
 
 fun accentByKey(k: String) = ACCENTS.firstOrNull { it.key == k } ?: ACCENTS[0]
@@ -924,6 +932,8 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
     fun setHidden(hide: Boolean) {
         if (hide == hidden) return
         hidden = hide
+        idle.removeCallbacks(idleTick)
+        if (!hide && idleOn) idle.postDelayed(idleTick, 1300)
         val w = window ?: return
         val from = w.attributes.y
         val to = if (hide) -(frame.height + act.dp(24)) else shownY
@@ -1107,8 +1117,8 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
     private var idleOn = false
     private val idleTick = object : Runnable {
         override fun run() {
-            if (!idleOn) return
-            if (!looping && !hidden) captureBand()
+            if (!idleOn || hidden) return
+            if (!looping) captureBand()
             idle.postDelayed(this, 1300)
         }
     }
@@ -1132,6 +1142,10 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
     }
 
     private fun tick() {
+        if (hidden && anim?.isRunning != true) {
+            looping = false
+            return
+        }
         captureBand()
         if (SystemClock.uptimeMillis() < liveUntil) Choreographer.getInstance().postFrameCallback(frameCb) else looping = false
     }
