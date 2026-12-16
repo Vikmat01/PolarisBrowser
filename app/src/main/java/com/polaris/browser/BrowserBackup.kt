@@ -11,6 +11,7 @@ internal object BrowserBackup {
     private val flags = setOf("homeAnim", "forceDark", "pullToRefresh", "autoHideBar", "readerSerif")
     private val choices = mapOf(
         "engine" to Prefs.ENGINES.map { it.first },
+        "effects" to Quality.choices.map { it.first },
         "glass" to listOf("clear", "frost", "solid"),
         "accent" to ACCENTS.map { it.key },
         "textZoom" to listOf("80", "90", "100", "110", "120", "135", "150")
@@ -23,7 +24,7 @@ internal object BrowserBackup {
         }
         val tabs = savedTabs(JSONArray(prefs.session.ifEmpty { "[]" }))
             .filter { it.url.isEmpty() || BackupFormat.safeAddress(it.url) }
-        val options = mapOf("engine" to prefs.engine, "glass" to prefs.glass, "accent" to prefs.accent,
+        val options = mapOf("effects" to prefs.effects, "engine" to prefs.engine, "glass" to prefs.glass, "accent" to prefs.accent,
             "textZoom" to prefs.textZoom.toString(), "homeAnim" to prefs.homeAnim.toString(),
             "forceDark" to prefs.forceDark.toString(), "pullToRefresh" to prefs.pullToRefresh.toString(),
             "autoHideBar" to prefs.autoHideBar.toString(), "readerSerif" to prefs.readerSerif.toString())

@@ -14,6 +14,9 @@ class Prefs(ctx: Context) {
         get() = sp.getString("accent", "ocean")!!
         set(v) = sp.edit().putString("accent", v).apply()
     /** clear | frost | solid */
+    var effects: String
+        get() = sp.getString("effects", "auto") ?: "auto"
+        set(v) = sp.edit().putString("effects", v).apply()
     var glass: String
         get() = sp.getString("glass", "frost")!!
         set(v) = sp.edit().putString("glass", v).apply()

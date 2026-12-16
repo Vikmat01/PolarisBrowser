@@ -1,0 +1,69 @@
+package com.polaris.browser
+
+import android.app.Activity
+import android.app.ActivityManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.view.FrameMetrics
+import android.view.Window
+
+// Main-thread only. No URLs, device identifiers or frame history leave the process.
+internal object Effects {
+    private var policy: EffectPolicy? = null
+    val level get() = policy?.level ?: Quality.BALANCED
+    private var selection = ""
+    var onChange: (() -> Unit)? = null
+
+    fun configure(activity: Activity, key: String) {
+        if (policy == null) {
+            val manager = activity.getSystemService(ActivityManager::class.java)
+            val memory = ActivityManager.MemoryInfo().also { manager.getMemoryInfo(it) }
+            val low = manager.isLowRamDevice || memory.totalMem < 4_000_000_000L
+            val fast = Build.VERSION.SDK_INT >= 31 && Build.VERSION.MEDIA_PERFORMANCE_CLASS >= 33
+            val initial = when {
+                low -> Quality.ECO
+                fast && Lens.supported -> Quality.HIGH
+                else -> Quality.BALANCED
+            }
+            policy = EffectPolicy(initial, if (low || !Lens.supported) Quality.BALANCED else Quality.HIGH)
+        }
+        if (selection != key) {
+            selection = key
+            policy?.select(key)
+        }
+    }
+
+    fun observe(window: Window): () -> Unit {
+        val handler = Handler(Looper.getMainLooper())
+        var active = true
+        val listener = Window.OnFrameMetricsAvailableListener { w, metrics, _ ->
+            val p = policy ?: return@OnFrameMetricsAvailableListener
+            if (!active || !p.adaptive || metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME) == 1L) return@OnFrameMetricsAvailableListener
+            val deadline = if (Build.VERSION.SDK_INT >= 31) metrics.getMetric(FrameMetrics.DEADLINE) else 0L
+            val budget = if (deadline > 0) deadline else
+                (1e9 / (w.decorView.display?.refreshRate ?: 60f).coerceIn(30f, 240f)).toLong()
+            val old = p.level
+            p.frame(metrics.getMetric(FrameMetrics.TOTAL_DURATION), budget)
+            if (old != p.level) onChange?.invoke()
+        }
+        // Dialog.onStart can precede attachment. A vendor without frame metrics
+        // should keep the device default and still allow manual selection.
+        var registered = false
+        val decor = window.decorView
+        val register = Runnable {
+            if (active && decor.isAttachedToWindow) {
+                registered = runCatching {
+                    window.addOnFrameMetricsAvailableListener(listener, handler)
+                }.isSuccess
+            }
+        }
+        decor.post(register)
+        return {
+            active = false
+            decor.removeCallbacks(register)
+            if (registered) runCatching { window.removeOnFrameMetricsAvailableListener(listener) }
+            Unit
+        }
+    }
+}

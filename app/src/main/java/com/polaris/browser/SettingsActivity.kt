@@ -26,6 +26,7 @@ class SettingsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
+        Effects.configure(this, prefs.effects)
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         val root = FrameLayout(this)
         val scroll = ScrollView(this)
@@ -76,6 +77,15 @@ class SettingsActivity : Activity() {
 
         section("Оформление") {
             colorPicker(this)
+            val quality = Quality.choices.firstOrNull { it.first == prefs.effects } ?: Quality.choices.first()
+            val current = if (quality.first == "auto") "Авто · " + Effects.level.label.lowercase() else quality.second
+            item("Качество эффектов", current) {
+                choose("Качество эффектов", Quality.choices, quality.first) {
+                    prefs.effects = it
+                    Effects.configure(this@SettingsActivity, it)
+                    render()
+                }
+            }
             val glassLevels = listOf("clear" to "Прозрачное", "frost" to "Матовое", "solid" to "Плотное")
             item("Стекло", glassLevels.first { it.first == prefs.glass }.second) {
                 choose("Стекло", glassLevels, prefs.glass) { prefs.glass = it; render() }

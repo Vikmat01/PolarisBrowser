@@ -386,6 +386,7 @@ fun View.pop() {
 }
 
 fun View.animateIn(index: Int, dy: Float = 18f) {
+    if (Effects.level == Quality.ECO) return
     alpha = 0f; translationY = dp(dy).toFloat()
     animate().alpha(1f).translationY(0f).setStartDelay(30L + index * 22L).setDuration(320).setInterpolator(EASE_OUT).start()
 }
@@ -533,7 +534,7 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
     }
 
     init {
-        val blur = blurAvailable(act)
+        val blur = Effects.level != Quality.ECO && blurAvailable(act)
         card = LiquidLinear(act, vertical = true).apply {
             gravity = Gravity.NO_GRAVITY
             background = if (snap != null && Build.VERSION.SDK_INT >= 33)
@@ -586,14 +587,18 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
     }
 
     private var coveredBar: GlassBar? = null
+    private var stopMetrics: (() -> Unit)? = null
 
     override fun onStop() {
+        stopMetrics?.invoke()
+        stopMetrics = null
         coveredBar?.sheetVisibility(false)
         super.onStop()
     }
 
     override fun onStart() {
         super.onStart()
+        stopMetrics = window?.let(Effects::observe)
         coveredBar?.sheetVisibility(true)
         snap?.let { b ->
             val dv = act.window.decorView
@@ -917,7 +922,7 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
             ld.invalidateSelf()
             return
         }
-        val blur = !content.islands && blurAvailable(act)
+        val blur = Effects.level != Quality.ECO && !content.islands && blurAvailable(act)
         fill.setColor(if (incognito) (if (blur) 0xB01E2229.toInt() else 0xF01E2229.toInt()) else if (blur) p.glass else p.glassStrong)
         if (content.islands) fill.setColor(Color.TRANSPARENT)
         window?.let { w -> if (Build.VERSION.SDK_INT >= 31) w.setBackgroundBlurRadius(if (blur) act.dp(26) else 0) }
@@ -1121,7 +1126,20 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
     // ── live page copy under the bar ──
     private var liveUntil = 0L
     private var looping = false
-    private val frameCb = Choreographer.FrameCallback { tick() }
+    private var lastCopy = 0L
+    private val frameCb = Choreographer.FrameCallback { tick(it) }
+    private var stopMetrics: (() -> Unit)? = null
+
+    override fun onStart() {
+        super.onStart()
+        stopMetrics = window?.let(Effects::observe)
+    }
+
+    override fun onStop() {
+        stopMetrics?.invoke()
+        stopMetrics = null
+        super.onStop()
+    }
     private val idle = Handler(Looper.getMainLooper())
     private var idleOn = false
     private val refresh = BarRefresh()
@@ -1161,13 +1179,17 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
         }
     }
 
-    private fun tick() {
+    private fun tick(frameTime: Long) {
         if (hidden && anim?.isRunning != true) {
             looping = false
             return
         }
-        captureBand()
-        if (SystemClock.uptimeMillis() < liveUntil) Choreographer.getInstance().postFrameCallback(frameCb) else looping = false
+        val more = SystemClock.uptimeMillis() < liveUntil
+        if (!more || frameTime - lastCopy >= 980_000_000L / Effects.level.fps) {
+            captureBand()
+            lastCopy = frameTime
+        }
+        if (more) Choreographer.getInstance().postFrameCallback(frameCb) else looping = false
     }
 
     private fun captureBand() {

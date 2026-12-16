@@ -34,6 +34,7 @@ uniform float2 origin;
 uniform float vscale;
 uniform float scale;
 uniform float blur;
+uniform float quality;
 uniform float edge;
 uniform float strength;
 uniform float chroma;
@@ -54,7 +55,12 @@ half4 px(float2 p) {
 }
 
 half4 frosted(float2 p) {
-    if (blur < 0.5) { return px(p); }
+    if (blur < 0.5 || quality < 0.5) { return px(p); }
+    if (quality < 1.5) {
+        float2 a = float2(blur * 0.55, blur * 0.35);
+        float2 b = float2(-a.y, a.x);
+        return (px(p) * 2.0 + px(p+a) + px(p-a) + px(p+b) + px(p-b)) / 6.0;
+    }
     half4 acc = px(p) * 2.0;
     float ws = 2.0;
     for (int i = 0; i < 10; i++) {
@@ -279,11 +285,13 @@ class LensDrawable(
         rs.setFloatUniform("origin", ox, oy)
         rs.setFloatUniform("vscale", vs)
         rs.setFloatUniform("scale", if (soft) backdrop.softScale else backdrop.pixelScale)
+        val quality = Effects.level
+        rs.setFloatUniform("quality", quality.ordinal.toFloat())
         rs.setFloatUniform("blur", blurDp * d)
         rs.setFloatUniform("edge", edge)
         // k = t², max slope 2/edge → strength < edge/2 keeps the mapping monotonic (no mirroring)
-        rs.setFloatUniform("strength", minOf(strengthDp * d, edge * 0.46f))
-        rs.setFloatUniform("chroma", chroma)
+        rs.setFloatUniform("strength", minOf(strengthDp * d, edge * 0.46f) * (if (quality == Quality.ECO) 0.4f else 1f))
+        rs.setFloatUniform("chroma", if (quality == Quality.HIGH) chroma else 0f)
         rs.setFloatUniform("tint", Color.red(glassTint) / 255f, Color.green(glassTint) / 255f, Color.blue(glassTint) / 255f, tintAmount)
         rs.setFloatUniform("sat", saturation)
         rs.setFloatUniform("touch", tx, ty)

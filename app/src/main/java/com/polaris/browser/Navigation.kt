@@ -74,13 +74,14 @@ private fun MainActivity.homeHash(t: Tab): String {
 }
 
 internal fun MainActivity.feedHome(t: Tab) {
+    if (!isLocalHome(t.web?.url)) return
     fun hex(c: Int) = String.format("#%06X", c and 0xFFFFFF)
     val pal = if (t.incognito) Palette.build(true, "graphite", prefs.glass) else p
     val aur = JSONArray().apply { pal.aurora.forEach { put(hex(it)) } }
     val o = JSONObject().put("dark", pal.dark).put("incognito", t.incognito)
         .put("aurora", aur).put("accent", hex(pal.accent))
         .put("top", (statusTop / density).toInt())
-        .put("anim", prefs.homeAnim)
+        .put("anim", prefs.homeAnim && Effects.level != Quality.ECO)
     if (!t.incognito && prefs.homeBgVer > 0 && java.io.File(filesDir, "home_bg.jpg").exists())
         o.put("bg", "https://polaris.local/home-bg?v=${prefs.homeBgVer}")
     t.thumb = null // home look may have changed; recapture when leaving the tab
