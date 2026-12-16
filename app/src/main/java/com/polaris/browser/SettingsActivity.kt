@@ -1,6 +1,7 @@
 package com.polaris.browser
 
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.content.edit
 
 import android.app.Activity
 import android.app.role.RoleManager
@@ -58,6 +59,17 @@ class SettingsActivity : Activity() {
         section("Поиск") {
             item("Поисковая система", engineName) {
                 choose("Поисковая система", Prefs.ENGINES, prefs.engine) { prefs.engine = it; render() }
+            }
+        }
+
+        section("Вкладки") {
+            val periods = listOf("0" to "Никогда", "1" to "Через сутки", "7" to "Через неделю", "30" to "Через 30 дней")
+            val current = prefs.closeDays.toString()
+            item("Закрывать неактивные при запуске", periods.firstOrNull { it.first == current }?.second ?: "Никогда") {
+                choose("Кроме активной и закреплённых", periods, current) {
+                    prefs.closeDays = it.toInt()
+                    render()
+                }
             }
         }
 
@@ -138,17 +150,55 @@ class SettingsActivity : Activity() {
             }
         }
 
-        section("О приложении") {
+        section("Обновления") {
             item("Polaris Browser ${Updater.current(this@SettingsActivity)}", "Проверить обновления на GitHub") { Updater.manualCheck(this@SettingsActivity) }
             toggle("Проверять обновления автоматически", "Раз в 12 часов при запуске", prefs.sp.getBoolean("autoUpdate", true)) {
                 prefs.sp.edit().putBoolean("autoUpdate", it).apply()
             }
+            toggle("Только стабильные обновления", "Выключите, чтобы получать тестовые версии",
+                Updater.stableOnly(this@SettingsActivity)) { stable ->
+                if (stable) setStableOnly(true) else confirmPreviewChannel()
+            }
+            item("История изменений", "Все выпуски на GitHub") {
+                startActivity(Intent(this@SettingsActivity, MainActivity::class.java).setAction(Intent.ACTION_VIEW)
+                    .setData(android.net.Uri.parse(Updater.RELEASES_PAGE)))
+            }
+        }
+        section("О приложении") {
             item("Страница проекта", "github.com/${Updater.REPO}") {
                 startActivity(Intent(this@SettingsActivity, MainActivity::class.java).setAction(Intent.ACTION_VIEW)
                     .setData(android.net.Uri.parse("https://github.com/${Updater.REPO}")))
             }
             item("Движок", "${WebView.getCurrentWebViewPackage()?.let { "${it.packageName.substringAfterLast('.')} ${it.versionName}" } ?: "WebView"}") {}
         }
+    }
+
+    private fun setStableOnly(stable: Boolean) {
+        prefs.sp.edit {
+            putBoolean("stableOnly", stable)
+            remove("updateChecked")
+        }
+        render()
+        toast(this, if (stable) "Только стабильные версии" else "Тестовые обновления подключены")
+    }
+
+    private fun confirmPreviewChannel() {
+        val sheet = GlassSheet(this).title("Тестовые обновления")
+        sheet.content.addView(label(this,
+            "Новые функции появятся раньше, но возможны ошибки и потеря данных. При возврате на стабильный канал придётся дождаться более новой версии.",
+            15f, p.dim).apply {
+            maxLines = 12
+            setPadding(dp(8), dp(4), dp(8), dp(12))
+        })
+        var accepted = false
+        sheet.row(Ic.CHECK, "Подключить", color = p.accent) { accepted = true; sheet.dismiss() }
+        sheet.row(Ic.CLOSE, "Отмена") { sheet.dismiss() }
+        sheet.setOnDismissListener {
+            if (!isFinishing && !isDestroyed) {
+                if (accepted) setStableOnly(false) else render()
+            }
+        }
+        sheet.show()
     }
 
     private inner class Section(val box: LinearLayout) {
@@ -169,7 +219,7 @@ class SettingsActivity : Activity() {
                 setOnClickListener { on() }
             }
             val col = vbox(this@SettingsActivity)
-            col.addView(label(this@SettingsActivity, title, 16f, p.text).apply { maxLines = 1 })
+            col.addView(label(this@SettingsActivity, title, 16f, p.text).apply { maxLines = 2 })
             if (sub != null && !inline) col.addView(label(this@SettingsActivity, sub, 13f, p.dim).apply { maxLines = 2; setPadding(0, dp(3), 0, 0) })
             r.addView(col, lp(0, WRAP, 1f))
             if (inline) r.addView(label(this@SettingsActivity, sub!!, 15f, p.dim).apply { maxLines = 1; setPadding(dp(8), 0, dp(2), 0) })
@@ -187,7 +237,7 @@ class SettingsActivity : Activity() {
                 background = ripple(this@SettingsActivity, null, 0f)
             }
             val c = vbox(this@SettingsActivity)
-            c.addView(label(this@SettingsActivity, title, 16f, p.text).apply { maxLines = 1 })
+            c.addView(label(this@SettingsActivity, title, 16f, p.text).apply { maxLines = 2 })
             if (sub != null) c.addView(label(this@SettingsActivity, sub, 13f, p.dim).apply { maxLines = 2; setPadding(0, dp(3), 0, 0) })
             r.addView(c, lp(0, WRAP, 1f).apply { marginEnd = dp(10) })
             val sw = Switch(this@SettingsActivity).apply { isChecked = value; tintSwitch(this) }

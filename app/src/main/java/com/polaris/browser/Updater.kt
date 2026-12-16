@@ -16,6 +16,7 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import org.json.JSONObject
+import org.json.JSONArray
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -28,7 +29,7 @@ import kotlin.concurrent.thread
  */
 object Updater {
     const val REPO = "Vikmat01/PolarisBrowser"
-    private const val API = "https://api.github.com/repos/$REPO/releases/latest"
+    private const val API = "https://api.github.com/repos/$REPO/releases"
     const val RELEASES_PAGE = "https://github.com/$REPO/releases"
     private const val ACTION_DONE = "com.polaris.browser.INSTALL_DONE"
 
@@ -38,34 +39,47 @@ object Updater {
         ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "0"
     } catch (_: Exception) { "0" }
 
-    /** 1 if a > b, -1 if a < b, 0 if equal ("2.10" > "2.9"). */
-    fun compare(a: String, b: String): Int {
-        val x = a.trim().removePrefix("v").split('.', '-').map { it.toIntOrNull() ?: 0 }
-        val y = b.trim().removePrefix("v").split('.', '-').map { it.toIntOrNull() ?: 0 }
-        for (i in 0 until maxOf(x.size, y.size)) {
-            val d = (x.getOrElse(i) { 0 }).compareTo(y.getOrElse(i) { 0 })
-            if (d != 0) return d
+    fun stableOnly(ctx: Context) = Prefs(ctx).sp.getBoolean("stableOnly", true)
+
+    private fun release(o: JSONObject, stable: Boolean): Release? {
+        val tag = o.optString("tag_name")
+        UpdateVersion.candidate(tag, o.optBoolean("draft", true),
+            o.optBoolean("prerelease", true), stable) ?: return null
+        val version = tag.removePrefix("v")
+        val name = "PolarisBrowser-$version.apk"
+        val expected = "https://github.com/$REPO/releases/download/$tag/$name"
+        val assets = o.optJSONArray("assets") ?: return null
+        for (i in 0 until assets.length()) {
+            val asset = assets.optJSONObject(i) ?: continue
+            if (asset.optString("name") == name && asset.optString("browser_download_url") == expected)
+                return Release(version, o.optString("body"), expected, asset.optLong("size"),
+                    o.optString("html_url", RELEASES_PAGE))
         }
-        return 0
+        return null
     }
 
-    fun fetchLatest(): Release? = try {
-        val c = URL(API).openConnection() as HttpURLConnection
-        c.connectTimeout = 10000; c.readTimeout = 15000
-        c.setRequestProperty("Accept", "application/vnd.github+json")
-        c.setRequestProperty("User-Agent", "PolarisBrowser")
-        if (c.responseCode != 200) null else {
-            val o = JSONObject(c.inputStream.readBytes().toString(Charsets.UTF_8))
-            val assets = o.optJSONArray("assets")
-            var url = ""; var size = 0L
-            if (assets != null) for (i in 0 until assets.length()) {
-                val a = assets.getJSONObject(i)
-                if (a.optString("name").endsWith(".apk", true)) { url = a.optString("browser_download_url"); size = a.optLong("size"); break }
+    private fun fetchLatest(stable: Boolean): Release? = runCatching {
+        val endpoint = if (stable) "$API/latest" else "$API?per_page=100"
+        val c = URL(endpoint).openConnection() as HttpURLConnection
+        try {
+            c.connectTimeout = 10000
+            c.readTimeout = 15000
+            c.setRequestProperty("Accept", "application/vnd.github+json")
+            c.setRequestProperty("User-Agent", "PolarisBrowser")
+            if (c.responseCode != 200) return null
+            val body = c.inputStream.bufferedReader().use { it.readText() }
+            if (stable) release(JSONObject(body), true)
+            else {
+                val list = JSONArray(body)
+                (0 until list.length()).mapNotNull { i ->
+                    list.optJSONObject(i)?.let { release(it, false) }
+                }.maxByOrNull { requireNotNull(UpdateVersion.parse(it.version)) }
             }
-            if (url.isEmpty()) null
-            else Release(o.optString("tag_name").removePrefix("v"), o.optString("body"), url, size, o.optString("html_url", RELEASES_PAGE))
-        }
-    } catch (_: Exception) { null }
+        } finally { c.disconnect() }
+    }.getOrNull()
+
+    private fun eligible(ctx: Context, version: String) =
+        UpdateVersion.newer(version, current(ctx), stableOnly(ctx))
 
     /** Background check on launch, at most every 12 hours; shows the sheet only when there is something new. */
     fun autoCheck(act: MainActivity) {
@@ -73,11 +87,14 @@ object Updater {
         if (!p.sp.getBoolean("autoUpdate", true)) return
         val last = p.sp.getLong("updateChecked", 0)
         if (System.currentTimeMillis() - last < 12 * 3600_000L) return
+        val stable = stableOnly(act)
         thread {
-            val r = fetchLatest()
+            val r = fetchLatest(stable)
             act.main.post {
+                if (act.isDestroyed || act.isFinishing || stableOnly(act) != stable ||
+                    !p.sp.getBoolean("autoUpdate", true)) return@post
                 p.sp.edit().putLong("updateChecked", System.currentTimeMillis()).apply()
-                if (r != null && compare(r.version, current(act)) > 0 && p.sp.getString("skipVersion", "") != r.version && !act.isFinishing)
+                if (r != null && eligible(act, r.version) && p.sp.getString("skipVersion", "") != r.version && !act.isFinishing)
                     offer(act, r)
             }
         }
@@ -86,13 +103,15 @@ object Updater {
     /** Manual check from Settings: always reports the result. */
     fun manualCheck(act: Activity) {
         toast(act, "Проверяю обновления…")
+        val stable = stableOnly(act)
         thread {
-            val r = fetchLatest()
+            val r = fetchLatest(stable)
             act.runOnUiThread {
+                if (act.isDestroyed || act.isFinishing || stableOnly(act) != stable) return@runOnUiThread
                 when {
                     r == null -> toast(act, "Не удалось связаться с GitHub")
-                    compare(r.version, current(act)) > 0 -> offer(act, r)
-                    else -> toast(act, "У вас последняя версия ${current(act)}")
+                    eligible(act, r.version) -> offer(act, r)
+                    else -> toast(act, "Нет новых обновлений для выбранного канала")
                 }
             }
         }
@@ -100,7 +119,8 @@ object Updater {
 
     fun offer(act: Activity, r: Release) {
         val p = Palette.cur
-        val s = GlassSheet(act).title("Доступна версия ${r.version}")
+        val test = UpdateVersion.parse(r.version)?.preview != null
+        val s = GlassSheet(act).title(if (test) "Тестовая версия ${r.version}" else "Доступна версия ${r.version}")
         val sizeTxt = if (r.size > 0) android.text.format.Formatter.formatShortFileSize(act, r.size) else ""
         s.content.addView(label(act, "Сейчас установлена ${current(act)}" + if (sizeTxt.isNotEmpty()) " · $sizeTxt" else "", 13.5f, p.dim)
             .apply { setPadding(act.dp(8), 0, act.dp(8), act.dp(8)) })
@@ -129,6 +149,7 @@ object Updater {
             act.getSharedPreferences("polaris", 0).edit().putString("skipVersion", r.version).apply(); s.dismiss()
         }, lp(0, act.dp(48), 1f).apply { marginEnd = act.dp(8) })
         row.addView(btn("Обновить", true) { b ->
+            if (!eligible(act, r.version)) { s.dismiss(); return@btn }
             if (!act.packageManager.canRequestPackageInstalls()) {
                 toast(act, "Разрешите Polaris устанавливать приложения и нажмите «Обновить» ещё раз")
                 act.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${act.packageName}")))
@@ -136,6 +157,10 @@ object Updater {
             }
             b.isEnabled = false; b.text = "Загрузка…"; bar.visibility = android.view.View.VISIBLE
             download(act, r, { pct -> bar.progress = pct; b.text = "Загрузка $pct%" }) { file ->
+                if (!s.isShowing || act.isDestroyed || act.isFinishing || !eligible(act, r.version)) {
+                    file?.delete()
+                    return@download
+                }
                 if (file == null) { b.isEnabled = true; b.text = "Повторить"; toast(act, "Не удалось скачать или проверить обновление"); return@download }
                 b.text = "Установка…"
                 try { install(act, file) } finally { file.delete() }
@@ -177,7 +202,7 @@ object Updater {
         val flags = android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
         val installed = pm.getPackageInfo(ctx.packageName, flags)
         val apk = pm.getPackageArchiveInfo(file.absolutePath, flags) ?: return false
-        return compare(expected, installed.versionName ?: return false) > 0 &&
+        return eligible(ctx, expected) &&
             SecurityPolicy.validUpdate(apk.packageName, ctx.packageName, apk.versionName, expected,
                 apk.longVersionCode, installed.longVersionCode,
                 apk.signingInfo?.apkContentsSigners?.toSet() ?: return false,

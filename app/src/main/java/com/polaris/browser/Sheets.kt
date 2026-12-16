@@ -13,6 +13,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
+import androidx.core.widget.doAfterTextChanged
 
 // ───────────────────────── main menu ─────────────────────────
 
@@ -141,11 +142,39 @@ fun MainActivity.showTabs() {
     val scroll = ScrollView(this).apply { addView(grid); isVerticalScrollBarEnabled = false }
 
     lateinit var render: () -> Unit
+    val collapsed = mutableSetOf<TabSection>()
+    val tools = hbox(this)
+    val search = EditText(this).apply {
+        hint = "Поиск вкладок"
+        setSingleLine()
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        setTextColor(p.text)
+        setHintTextColor(p.dim)
+        setPadding(dp(14), 0, dp(10), 0)
+        background = rounded(this@showTabs, p.field, 20f)
+        imeOptions = android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or
+            android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+        isSaveEnabled = false
+    }
+    tools.addView(search, lp(0, dp(40), 1f))
+    val recent = iconButton(this, Ic.HISTORY, 40, 20) { closedTabs(s) }.apply {
+        contentDescription = "Недавно закрытые"
+    }
+    tools.addView(recent)
     fun segBtn(text: String, inc: Boolean) = TextView(this).apply {
         this.text = text; gravity = Gravity.CENTER
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        setOnClickListener { showInc = inc; animateCards = true; render() }
+        setOnClickListener {
+            if (showInc != inc) {
+                showInc = inc
+                collapsed.clear()
+                search.text.clear()
+                scroll.scrollTo(0, 0)
+                animateCards = true
+                render()
+            }
+        }
     }
     val bNormal = segBtn("Вкладки", false)
     val bInc = segBtn("Инкогнито", true)
@@ -159,79 +188,143 @@ fun MainActivity.showTabs() {
             b.text = (if (inc) "Инкогнито" else "Вкладки") + " · " + tabs.count { it.incognito == inc }
         }
         grid.removeAllViews()
-        val list = tabs.filter { it.incognito == showInc }
-        if (list.isEmpty()) {
-            grid.addView(label(this, if (showInc) "Нет инкогнито-вкладок.\nИх история не сохраняется." else "Нет вкладок", 15f, p.dim).apply {
+        Incog.secure(s.window, showInc || cur?.incognito == true)
+        recent.visibility = if (showInc) View.GONE else View.VISIBLE
+        val query = search.text.toString().trim()
+        val sections = tabs.sections(showInc, query)
+        if (sections.isEmpty()) {
+            grid.addView(label(this, if (query.isNotEmpty()) "Ничего не найдено" else if (showInc) "Нет инкогнито-вкладок.\nИх история не сохраняется." else "Нет вкладок", 15f, p.dim).apply {
                 gravity = Gravity.CENTER; maxLines = 3; setPadding(0, dp(60), 0, 0)
             }, lp(MATCH, WRAP))
         }
         val cardW = ((scroll.width - dp(12)) / 2).coerceAtLeast(1)
         val cardH = if (wide) scroll.height.coerceAtLeast(dp(128)) else (cardW * 1.35f).toInt()
-        list.chunked(2).forEach { pair ->
-            val row = hbox(this).apply { gravity = Gravity.TOP }
-            pair.forEachIndexed { i, tab ->
-                val card = FrameLayout(this).apply {
-                    val active = tab === cur
-                    background = glass(this@showTabs, 20f, p, strong = true)
-                    if (active) foreground = android.graphics.drawable.GradientDrawable().apply {
-                        cornerRadius = dp(20).toFloat(); setStroke(dp(2.5f), if (tab.incognito) p.incognito else p.accent)
-                    }
-                    clipToOutline = true
-                    outlineProvider = object : android.view.ViewOutlineProvider() {
-                        override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, dp(20).toFloat()) }
-                    }
-                    elevation = dp(3).toFloat()
-                    setOnClickListener { s.dismiss(); selectTab(tab) }
+        for ((section, list) in sections) {
+            if (section.pinned || section.group.isNotEmpty() || sections.size > 1) {
+                val name = if (section.pinned) "Закреплённые" else section.group.ifEmpty { "Без группы" }
+                val header = hbox(this)
+                if (section.pinned) {
+                    header.addView(ImageView(this).apply { setImageDrawable(icon(this@showTabs, Ic.STAR, p.text)) },
+                        lp(dp(16), dp(16)).apply { marginEnd = dp(8) })
+                } else if (section.group.isNotEmpty()) {
+                    header.addView(View(this).apply {
+                        background = rounded(this@showTabs, groupColors[list.first().groupColor], 6f)
+                    }, lp(dp(11), dp(11)).apply { marginEnd = dp(8) })
                 }
-                val col = vbox(this)
-                val head = hbox(this).apply { setPadding(dp(10), dp(8), dp(4), dp(4)) }
-                head.addView(ImageView(this).apply {
-                    val f = tab.favicon
-                    if (f != null) setImageBitmap(f) else setImageDrawable(icon(this@showTabs, if (tab.incognito) Ic.INCOGNITO else Ic.GLOBE, p.dim))
-                }, lp(dp(16), dp(16)).apply { marginEnd = dp(6) })
-                head.addView(label(this, tab.displayTitle, 12.5f, p.text, true).apply { maxLines = 1 }, lp(0, WRAP, 1f))
-                head.addView(iconButton(this, Ic.CLOSE, 30, 16, p.dim) {
-                    val c = card
-                    c.isEnabled = false
-                    c.animate().alpha(0f).scaleX(0.82f).scaleY(0.82f).translationY(-dp(10).toFloat())
-                        .setDuration(200).setInterpolator(EASE_OUT).withEndAction {
-                            val last = tabs.count { it.incognito == showInc } == 1
-                            if (last && !showInc) {
-                                // closing the only tab: go straight to a fresh home page instead of re-drawing a new card
-                                s.dismiss(); closeTab(tab)
-                            } else {
-                                closeTab(tab)
-                                if (tabs.none { it.incognito == showInc }) showInc = false
-                                animateCards = false; render()
-                            }
-                        }.start()
-                })
-                col.addView(head)
-                val thumb = ImageView(this).apply {
-                    scaleType = ImageView.ScaleType.CENTER_CROP
-                    val th = tab.thumb
-                    if (th != null) setImageBitmap(th)
-                    else {
-                        val au = if (tab.incognito) Palette.build(true, "graphite", prefs.glass).aurora else p.aurora
-                        background = android.graphics.drawable.GradientDrawable(
-                            android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                            intArrayOf(au[0], Palette.mix(au[1] and 0xFFFFFF, (if (p.dark || tab.incognito) 0x090B12 else 0xF3F5FA), 0.35f) or 0xFF000000.toInt(), au[2])
-                        )
-                        setImageDrawable(icon(this@showTabs, if (tab.incognito) Ic.INCOGNITO else Ic.POLARIS, 0xE6FFFFFF.toInt()))
-                        scaleType = ImageView.ScaleType.CENTER
-                        setPadding(dp(40), dp(40), dp(40), dp(40))
+                header.addView(label(this, "$name · ${list.size}", 14f, p.text, true), lp(0, WRAP, 1f))
+                if (query.isEmpty()) {
+                    val arrow = if (section in collapsed) Ic.DOWN else Ic.UP
+                    header.addView(ImageView(this).apply { setImageDrawable(icon(this@showTabs, arrow, p.dim)) }, lp(dp(18), dp(18)))
+                    header.setOnClickListener {
+                        if (!collapsed.add(section)) collapsed.remove(section)
+                        render()
                     }
                 }
-                col.addView(thumb, lp(MATCH, 0, 1f))
-                card.addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
-                row.addView(card, lp(cardW, cardH).apply { if (i == 0) marginEnd = dp(12) })
-                card.pressable(0.95f)
-                if (animateCards) card.animateIn(grid.childCount * 2 + i, 24f)
+                if (section.group.isNotEmpty()) header.setOnLongClickListener {
+                    chooseGroup(list.first(), { collapsed.clear(); render() }, edit = true)
+                    true
+                }
+                grid.addView(header, lp(MATCH, dp(40)))
+                if (query.isEmpty() && section in collapsed) continue
             }
-            grid.addView(row, lp(MATCH, WRAP).apply { bottomMargin = dp(12) })
+            list.chunked(2).forEach { pair ->
+                val row = hbox(this).apply { gravity = Gravity.TOP }
+                pair.forEachIndexed { i, tab ->
+                    val card = FrameLayout(this).apply {
+                        val active = tab === cur
+                        background = glass(this@showTabs, 20f, p, strong = true)
+                        if (active) foreground = android.graphics.drawable.GradientDrawable().apply {
+                            cornerRadius = dp(20).toFloat(); setStroke(dp(2.5f), if (tab.incognito) p.incognito else p.accent)
+                        }
+                        clipToOutline = true
+                        outlineProvider = object : android.view.ViewOutlineProvider() {
+                            override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, dp(20).toFloat()) }
+                        }
+                        elevation = dp(3).toFloat()
+                        setOnClickListener { s.dismiss(); selectTab(tab) }
+                        setOnLongClickListener {
+                            tabActions(tab, s) {
+                                if (tabs.none { it.incognito == showInc }) showInc = false
+                                collapsed.clear()
+                                render()
+                            }
+                            true
+                        }
+                        setOnDragListener { _, event ->
+                            val from = event.localState as? Tab
+                            when (event.action) {
+                                android.view.DragEvent.ACTION_DRAG_STARTED -> from != null &&
+                                    from.incognito == tab.incognito && from.section() == tab.section()
+                                android.view.DragEvent.ACTION_DROP -> {
+                                    if (from != null && tabs.moveCard(from, tab)) post { render() }
+                                    true
+                                }
+                                else -> true
+                            }
+                        }
+                    }
+                    val col = vbox(this)
+                    val head = hbox(this).apply { setPadding(dp(10), dp(8), dp(4), dp(4)) }
+                    head.addView(ImageView(this).apply {
+                        val f = tab.favicon
+                        if (f != null) setImageBitmap(f) else setImageDrawable(icon(this@showTabs, if (tab.incognito) Ic.INCOGNITO else Ic.GLOBE, p.dim))
+                    }, lp(dp(16), dp(16)).apply { marginEnd = dp(6) })
+                    head.addView(label(this, tab.displayTitle, 12.5f, p.text, true).apply {
+                        maxLines = 1
+                        setOnClickListener { s.dismiss(); selectTab(tab) }
+                        setOnLongClickListener {
+                            card.startDragAndDrop(android.content.ClipData.newPlainText("", ""),
+                                View.DragShadowBuilder(card), tab, 0)
+                        }
+                    }, lp(0, WRAP, 1f))
+                    head.addView(iconButton(this, Ic.CLOSE, 30, 16, p.dim) {
+                        val c = card
+                        c.isEnabled = false
+                        c.animate().alpha(0f).scaleX(0.82f).scaleY(0.82f).translationY(-dp(10).toFloat())
+                            .setDuration(200).setInterpolator(EASE_OUT).withEndAction {
+                                val last = tabs.count { it.incognito == showInc } == 1
+                                if (last && !showInc) {
+                                    // closing the only tab: go straight to a fresh home page instead of re-drawing a new card
+                                    s.dismiss(); closeTab(tab)
+                                } else {
+                                    closeTab(tab)
+                                    if (tabs.none { it.incognito == showInc }) showInc = false
+                                    animateCards = false; render()
+                                }
+                            }.start()
+                    })
+                    col.addView(head)
+                    val thumb = ImageView(this).apply {
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                        val th = tab.thumb
+                        if (th != null) setImageBitmap(th)
+                        else {
+                            val au = if (tab.incognito) Palette.build(true, "graphite", prefs.glass).aurora else p.aurora
+                            background = android.graphics.drawable.GradientDrawable(
+                                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                                intArrayOf(au[0], Palette.mix(au[1] and 0xFFFFFF, (if (p.dark || tab.incognito) 0x090B12 else 0xF3F5FA), 0.35f) or 0xFF000000.toInt(), au[2])
+                            )
+                            setImageDrawable(icon(this@showTabs, if (tab.incognito) Ic.INCOGNITO else Ic.POLARIS, 0xE6FFFFFF.toInt()))
+                            scaleType = ImageView.ScaleType.CENTER
+                            setPadding(dp(40), dp(40), dp(40), dp(40))
+                        }
+                    }
+                    col.addView(thumb, lp(MATCH, 0, 1f))
+                    card.addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
+                    row.addView(card, lp(cardW, cardH).apply { if (i == 0) marginEnd = dp(12) })
+                    card.pressable(0.95f)
+                    if (animateCards) card.animateIn(grid.childCount * 2 + i, 24f)
+                }
+                grid.addView(row, lp(MATCH, WRAP).apply { bottomMargin = dp(12) })
+            }
         }
     }
 
+    search.doAfterTextChanged {
+        animateCards = false
+        scroll.scrollTo(0, 0)
+        render()
+    }
     val bottom = hbox(this).apply { setPadding(0, dp(10), 0, 0) }
     fun pill(text: String, primary: Boolean, on: () -> Unit) = TextView(this).apply {
         this.text = text; gravity = Gravity.CENTER
@@ -242,7 +335,12 @@ fun MainActivity.showTabs() {
         setOnClickListener { on() }
     }
     bottom.addView(pill("Закрыть все", false) {
-        s.dismiss(); closeAll(showInc)
+        val pinned = !showInc && tabs.any { it.pinned && !it.incognito }
+        val close = { s.dismiss(); closeAll(showInc) }
+        if (pinned || search.text.isNotBlank()) {
+            confirm("Закрыть вкладки?", "Закроются все незакреплённые вкладки этого режима, включая скрытые поиском.",
+                "Закрыть", "Отмена", onYes = close)
+        } else close()
     }, lp(0, dp(46), 1f).apply { marginEnd = dp(10) })
     bottom.addView(pill("+  Новая", true) { s.dismiss(); newTab(null, showInc) }, lp(0, dp(46), 1.3f))
     val rail = vbox(this)
@@ -274,6 +372,7 @@ fun MainActivity.showTabs() {
         s.content.orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
         if (wide) {
             rail.addView(seg, lp(MATCH, WRAP))
+            rail.addView(tools, lp(MATCH, WRAP).apply { topMargin = dp(8) })
             rail.addView(Space(this), lp(MATCH, 0, 1f))
             rail.addView(bottom, lp(MATCH, WRAP))
             s.content.addView(ScrollView(this).apply { addView(rail); isFillViewport = true },
@@ -281,6 +380,7 @@ fun MainActivity.showTabs() {
             s.content.addView(scroll, lp(0, MATCH, 1f))
         } else {
             s.content.addView(seg, lp(MATCH, WRAP).apply { bottomMargin = dp(12) })
+            s.content.addView(tools, lp(MATCH, WRAP).apply { bottomMargin = dp(8) })
             s.content.addView(scroll, lp(MATCH, 0, 1f))
             s.content.addView(bottom, lp(MATCH, WRAP))
         }

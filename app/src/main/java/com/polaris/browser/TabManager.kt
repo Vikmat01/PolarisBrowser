@@ -20,6 +20,8 @@ internal fun MainActivity.newTab(url: String?, incognito: Boolean, background: B
 }
 
 internal fun MainActivity.selectTab(t: Tab) {
+    if (t !in tabs) return
+    split.exit()
     val w = t.web ?: createWeb(t)?.also { t.web = it }
     if (w == null) {
         tabs.remove(t)
@@ -70,6 +72,8 @@ internal fun MainActivity.selectTab(t: Tab) {
 internal fun MainActivity.closeTab(t: Tab) {
     val i = tabs.indexOf(t)
     if (i < 0) return
+    if (t === split.other || t === cur) split.exit()
+    RecentlyClosed.remember(t, prefs.saveHistory, t.web?.scrollY ?: t.restoreY)
     prompts.cancel(t)
     tabs.removeAt(i)
     t.access.replace(emptyMap())
@@ -86,17 +90,22 @@ internal fun MainActivity.closeTab(t: Tab) {
 }
 
 internal fun MainActivity.closeAll(incognito: Boolean) {
-    tabs.filter { it.incognito == incognito }.forEach {
+    val closing = tabs.bulkCloseTargets(incognito)
+    if (closing.isEmpty()) return
+    split.exit()
+    closing.forEach {
+        RecentlyClosed.remember(it, prefs.saveHistory, it.web?.scrollY ?: it.restoreY)
         it.access.replace(emptyMap())
         prompts.cancel(it)
         it.web?.let { w -> holder.removeView(w); w.destroy() }
         it.web = null
     }
-    tabs.removeAll { it.incognito == incognito }
+    tabs.removeAll(closing.toSet())
     if (incognito) Incog.wipe()
-    cur = null
-    val next = tabs.maxByOrNull { it.lastActive }
-    if (next != null) selectTab(next) else newTab(null, false)
+    if (cur in closing) {
+        cur = null
+        tabs.maxByOrNull { it.lastActive }?.let { selectTab(it) } ?: newTab(null, false)
+    } else updateChrome()
 }
 
 private fun MainActivity.capture(t: Tab) {
@@ -127,7 +136,9 @@ internal fun MainActivity.saveSession() {
         val page = u.takeIf(::isWebUrl).orEmpty()
         val y = if (it.restoreUrl == page) it.restoreY else it.web?.scrollY ?: 0
         arr.put(JSONObject().put("u", page).put("t", it.title).put("a", active === it)
-            .put("y", if (page.isEmpty()) 0 else y).put("desktop", it.desktop))
+            .put("y", if (page.isEmpty()) 0 else y).put("desktop", it.desktop)
+            .put("pin", it.pinned).put("group", it.group).put("color", it.groupColor)
+            .put("last", if (it === active || it === split.other) System.currentTimeMillis() else it.lastActive))
     }
     prefs.session = arr.toString()
 }
@@ -139,12 +150,20 @@ internal fun MainActivity.restoreSession() {
         val arr = JSONArray(s)
         var active: Tab? = null
         for (i in 0 until arr.length()) {
-            val o = arr.getJSONObject(i)
+            val o = arr.optJSONObject(i) ?: continue
             val page = o.optString("u").takeIf(::isWebUrl).orEmpty()
             val t = Tab(Tab.nextId(), false, page)
             t.desktop = o.optBoolean("desktop")
             t.rememberPosition(page, o.optInt("y"))
             t.title = o.optString("t")
+            t.pinned = o.optBoolean("pin")
+            t.group = o.optString("group").take(40)
+            t.groupColor = o.optInt("color").coerceIn(0, 4)
+            t.lastActive = o.optLong("last", t.lastActive)
+            if (t.expired(prefs.closeDays, System.currentTimeMillis(), o.optBoolean("a"))) {
+                RecentlyClosed.remember(t, prefs.saveHistory, t.restoreY)
+                continue
+            }
             tabs.add(t)
             if (o.optBoolean("a")) active = t
         }

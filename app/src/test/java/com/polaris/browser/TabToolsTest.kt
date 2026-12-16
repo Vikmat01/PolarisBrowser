@@ -1,0 +1,90 @@
+package com.polaris.browser
+
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Test
+
+class TabToolsTest {
+    private fun tab(n: Int, privateMode: Boolean = false) =
+        Tab(n.toLong(), privateMode, "https://example.org/$n").apply { title = "Страница $n" }
+
+    @After fun reset() = RecentlyClosed.pages.clear()
+
+    @Test fun pinnedFirstThenGroupsThenPlain() {
+        val pages = listOf(tab(1), tab(2).apply { group = "Чтение" }, tab(3).apply { pinned = true })
+        assertEquals(listOf(3L, 2L, 1L), pages.sections(false, "").values.flatten().map { it.id })
+    }
+
+    @Test fun searchNeverMixesProfiles() {
+        val pages = listOf(tab(1), tab(2, true))
+        assertEquals(listOf(pages[1]), pages.sections(true, "СТРАНИЦА").values.flatten())
+        assertTrue(pages.sections(false, "org/2").isEmpty())
+        assertEquals(1, pages.sections(false, "org/1").size)
+    }
+
+    @Test fun groupSearchIgnoresCase() {
+        val t = tab(1).apply { group = "Работа" }
+        assertEquals(t, listOf(t).sections(false, "  РАБОТА ").values.single().single())
+    }
+
+    @Test fun reorderRespectsGroupAndPrivateBoundaries() {
+        val pages = mutableListOf(tab(1), tab(2), tab(3, true), tab(4).apply { group = "A" })
+        assertTrue(pages.moveCard(pages[0], pages[1]))
+        assertEquals(2L, pages.first().id)
+        assertFalse(pages.moveCard(pages[1], pages[2]))
+        assertFalse(pages.moveCard(pages[1], pages[3]))
+        assertEquals(4, pages.size)
+    }
+
+    @Test fun privateDisabledAndLocalPagesAreNeverRecorded() {
+        RecentlyClosed.remember(tab(1, true), true, 0)
+        RecentlyClosed.remember(tab(2), false, 0)
+        RecentlyClosed.remember(tab(3).apply { url = Tab.HOME }, true, 0)
+        assertTrue(RecentlyClosed.pages.isEmpty())
+    }
+
+    @Test fun newestTwentyRetainPosition() {
+        repeat(23) { RecentlyClosed.remember(tab(it), true, it) }
+        assertEquals(20, RecentlyClosed.pages.size)
+        assertEquals(22, RecentlyClosed.pages.first().y)
+        assertEquals(3, RecentlyClosed.pages.last().y)
+    }
+
+    @Test fun expiryIsOptInAndProtectsCurrentPrivateAndPinned() {
+        val t = tab(1).apply { lastActive = 1 }
+        val now = 7 * 86400000L + 1
+        assertTrue(t.expired(7, now, false))
+        assertFalse(t.expired(7, now - 1, false))
+        assertFalse(t.expired(0, now, false))
+        assertFalse(t.expired(1, now, true))
+        t.pinned = true
+        assertFalse(t.expired(1, now, false))
+        assertFalse(tab(2, true).apply { lastActive = 1 }.expired(1, now, false))
+    }
+
+    @Test fun splitRequiresDifferentPagesInOneProfile() {
+        val t = tab(1)
+        assertFalse(t.canPairWith(t))
+        assertFalse(t.canPairWith(tab(2, true)))
+        assertTrue(t.canPairWith(tab(2)))
+        assertTrue(tab(3, true).canPairWith(tab(4, true)))
+    }
+
+    @Test fun closeAllPreservesPinsAndOtherMode() {
+        val normal = tab(1)
+        val privateTab = tab(2, true)
+        val tabs = listOf(normal, privateTab, tab(3).apply { pinned = true })
+        assertEquals(listOf(normal), tabs.bulkCloseTargets(false))
+        assertEquals(listOf(privateTab), tabs.bulkCloseTargets(true))
+    }
+
+    @Test fun renameAndUngroupNeverAffectAnotherProfile() {
+        val pages = listOf(tab(1), tab(2), tab(3, true))
+        pages.forEach { it.group = "Карты" }
+        pages.updateGroup(false, "Карты", "Поездка", 3)
+        assertEquals(listOf("Поездка", "Поездка", "Карты"), pages.map { it.group })
+        assertEquals(listOf(3, 3, 0), pages.map { it.groupColor })
+        pages.updateGroup(false, "Поездка", "", 0)
+        assertEquals(listOf("", "", "Карты"), pages.map { it.group })
+    }
+}

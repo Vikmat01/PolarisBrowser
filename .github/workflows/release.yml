@@ -44,6 +44,10 @@ jobs:
           yes | "$SM" --licenses > /dev/null || true
           "$SM" "platforms;android-36" "build-tools;35.0.0" > /dev/null
 
+      - name: Select release channel
+        id: channel
+        run: bash .github/release-channel.sh
+
       - name: Signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -60,9 +64,7 @@ jobs:
           chmod +x gradlew
           # network hiccups (Maven/Gradle 5xx, timeouts) happen; retry before giving up
           for i in 1 2 3; do ./gradlew assembleRelease --no-daemon && break; [ $i = 3 ] && exit 1; echo "retry $i"; sleep 20; done
-          VERSION=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
           cp app/build/outputs/apk/release/app-release.apk "PolarisBrowser-$VERSION.apk"
-          echo "VERSION=$VERSION" >> $GITHUB_ENV
           NOTES="release-notes/v$VERSION.md"; [ -f "$NOTES" ] || NOTES=/dev/null
           echo "NOTES=$NOTES" >> $GITHUB_ENV
 
@@ -81,6 +83,7 @@ jobs:
           "$tools/aapt" dump badging "$apk" > badging.txt
           grep -F "package: name='com.polaris.browser' " badging.txt
           grep -F "versionName='$VERSION'" badging.txt
+          if grep -q '^application-debuggable' badging.txt; then exit 1; fi
           grep -Fx "sdkVersion:'29'" badging.txt
           CODE=$(grep -oP "versionCode = \K[0-9]+" app/build.gradle.kts)
           grep -F "versionCode='$CODE'" badging.txt
@@ -91,4 +94,6 @@ jobs:
           name: Polaris Browser ${{ env.VERSION }}
           body_path: ${{ env.NOTES }}
           files: PolarisBrowser-${{ env.VERSION }}.apk
-          make_latest: true
+          prerelease: ${{ steps.channel.outputs.preview }}
+          make_latest: ${{ steps.channel.outputs.latest }}
+          target_commitish: ${{ github.sha }}
