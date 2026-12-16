@@ -120,16 +120,31 @@ object Updater {
     fun offer(act: Activity, r: Release) {
         val p = Palette.cur
         val test = UpdateVersion.parse(r.version)?.preview != null
-        val s = GlassSheet(act).title(if (test) "Тестовая версия ${r.version}" else "Доступна версия ${r.version}")
+        val s = GlassSheet(act)
+        val body = vbox(act)
+        val title = if (test) "Тестовая версия ${r.version}" else "Доступна версия ${r.version}"
+        body.addView(label(act, title, 19f, p.text, true).apply {
+            maxLines = Int.MAX_VALUE
+            ellipsize = null
+            setPadding(act.dp(8), act.dp(2), act.dp(8), act.dp(12))
+        })
         val sizeTxt = if (r.size > 0) android.text.format.Formatter.formatShortFileSize(act, r.size) else ""
-        s.content.addView(label(act, "Сейчас установлена ${current(act)}" + if (sizeTxt.isNotEmpty()) " · $sizeTxt" else "", 13.5f, p.dim)
+        body.addView(label(act, "Сейчас установлена ${current(act)}" + if (sizeTxt.isNotEmpty()) " · $sizeTxt" else "", 13.5f, p.dim)
             .apply { setPadding(act.dp(8), 0, act.dp(8), act.dp(8)) })
         if (r.notes.isNotBlank()) {
             val notes = label(act, r.notes.replace(Regex("[#*`>]+ ?"), "").trim(), 14.5f, p.text).apply {
-                maxLines = 40; setPadding(act.dp(8), act.dp(4), act.dp(8), act.dp(12))
+                maxLines = Int.MAX_VALUE
+                ellipsize = null
+                setPadding(act.dp(8), act.dp(4), act.dp(8), act.dp(12))
             }
-            s.content.addView(ScrollView(act).apply { addView(notes) }, lp(MATCH, WRAP))
+            body.addView(notes, lp(MATCH, WRAP))
         }
+        // Only the scrollable body can shrink. Measure the footer at its natural
+        // height even when the progress bar appears or the display rotates.
+        s.content.addView(ScrollView(act).apply {
+            addView(body)
+            isVerticalScrollBarEnabled = true
+        }, lp(MATCH, WRAP, 1f))
         val bar = ProgressBar(act, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100; visibility = android.view.View.GONE
             progressTintList = android.content.res.ColorStateList.valueOf(p.accent)
@@ -138,7 +153,10 @@ object Updater {
         val row = hbox(act)
         fun btn(text: String, primary: Boolean, on: (TextView) -> Unit) = TextView(act).apply {
             this.text = text; gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            minimumHeight = act.dp(48)
+            setPadding(act.dp(4), act.dp(6), act.dp(4), act.dp(6))
+            setAutoSizeTextTypeUniformWithConfiguration(11, 15, 1, TypedValue.COMPLEX_UNIT_SP)
+            maxLines = 2
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setTextColor(if (primary) p.onAccent else p.text)
             background = ripple(act, rounded(act, if (primary) p.accent else p.field, 22f), 22f)
@@ -147,7 +165,7 @@ object Updater {
         }
         row.addView(btn("Позже", false) {
             act.getSharedPreferences("polaris", 0).edit().putString("skipVersion", r.version).apply(); s.dismiss()
-        }, lp(0, act.dp(48), 1f).apply { marginEnd = act.dp(8) })
+        }, lp(0, WRAP, 1f).apply { marginEnd = act.dp(8) })
         row.addView(btn("Обновить", true) { b ->
             if (!eligible(act, r.version)) { s.dismiss(); return@btn }
             if (!act.packageManager.canRequestPackageInstalls()) {
@@ -166,7 +184,7 @@ object Updater {
                 try { install(act, file) } finally { file.delete() }
                 s.dismiss()
             }
-        }, lp(0, act.dp(48), 1f))
+        }, lp(0, WRAP, 1f))
         s.content.addView(row, lp(MATCH, WRAP))
         s.show()
     }

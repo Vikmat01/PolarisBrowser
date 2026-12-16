@@ -4,6 +4,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class UpdateChannelTest {
+    @Test fun updateSheetFixReachesBothAffectedPreviews() {
+        val fix = "2.34-debug.2"
+        for (installed in listOf("2.33-debug.2", "2.34-debug.1")) {
+            assertTrue(UpdateVersion.newer(fix, installed, false))
+            assertFalse(UpdateVersion.newer(fix, installed, true))
+        }
+    }
+
     @Test fun stableOnlyExcludesEveryPreview() {
         assertFalse(UpdateVersion.newer("2.32-debug.1", "2.31", true))
         assertTrue(UpdateVersion.newer("2.32-debug.1", "2.31", false))
