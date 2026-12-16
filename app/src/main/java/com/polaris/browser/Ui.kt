@@ -1158,7 +1158,9 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
     // ── live page copy under the bar ──
     private var liveUntil = 0L
     private var looping = false
-    private var lastCopy = 0L
+    private val pacing = TexturePacing()
+    private val pageDraw = ViewTreeObserver.OnDrawListener { pacing.changed() }
+    private var observedTree: ViewTreeObserver? = null
     private val frameCb = Choreographer.FrameCallback { tick(it) }
     private var stopMetrics: (() -> Unit)? = null
 
@@ -1188,9 +1190,10 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
         }
     }
 
-    /** Keep refreshing the refraction every frame for [ms] (scrolling, loading, animations). */
+    /** Sample new page draws during motion, reusing the last texture on static frames. */
     fun kick(ms: Long = 700) {
         if (backdrop.disabled || !Lens.supported || !idleOn || (hidden && anim?.isRunning != true)) return
+        pacing.changed()
         liveUntil = maxOf(liveUntil, SystemClock.uptimeMillis() + ms)
         if (!looping) { looping = true; Choreographer.getInstance().postFrameCallback(frameCb) }
     }
@@ -1204,7 +1207,12 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
         if (!Lens.supported || idleOn == refresh.enabled) return
         idleOn = refresh.enabled
         idle.removeCallbacks(idleTick)
-        if (idleOn) idle.post(idleTick) else {
+        observedTree?.takeIf { it.isAlive }?.removeOnDrawListener(pageDraw)
+        observedTree = null
+        if (idleOn) {
+            observedTree = act.window.decorView.viewTreeObserver.also { it.addOnDrawListener(pageDraw) }
+            idle.post(idleTick)
+        } else {
             Choreographer.getInstance().removeFrameCallback(frameCb)
             looping = false
             liveUntil = 0
@@ -1217,10 +1225,7 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
             return
         }
         val more = SystemClock.uptimeMillis() < liveUntil
-        if (!more || frameTime - lastCopy >= 980_000_000L / Effects.copyFps) {
-            captureBand()
-            lastCopy = frameTime
-        }
+        if (!more || pacing.ready(frameTime, Effects.copyFps)) captureBand()
         if (more) Choreographer.getInstance().postFrameCallback(frameCb) else looping = false
     }
 
@@ -1231,7 +1236,11 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
         if (h <= 0 || w <= 0) return
         val wh = maxOf(frame.height, act.dp(80))
         val top = (h - maxOf(shownY, 0) - wh - act.dp(36)).coerceAtLeast(0)
-        backdrop.capture(Rect(0, top, w, h))
+        if (backdrop.disabled) return
+        val start = SystemClock.uptimeMillis()
+        backdrop.capture(Rect(0, top, w, h)) { ok ->
+            pacing.copied(SystemClock.uptimeMillis() - start, ok)
+        }
     }
 
     override fun dismiss() { setIdleRefresh(false); liveUntil = 0; super.dismiss() }

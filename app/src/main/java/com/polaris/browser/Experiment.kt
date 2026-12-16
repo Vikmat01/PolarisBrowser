@@ -25,3 +25,14 @@ internal data class Experiment(
 }
 
 internal data class Trial(val name: String, val config: Experiment, val firstRow: Int, val startMs: Int, var endRow: Int? = null)
+
+internal object TrialClock {
+    const val SETTLE = 600L
+    const val SWITCH = 500L
+    const val OPEN = 1100L
+    const val CLOSE = 750L
+    const val STEPS = 6
+    private const val STEP = SWITCH + OPEN + CLOSE
+    fun remainingSeconds(total: Int, trial: Int, step: Int) =
+        ((total - trial) * (SETTLE + STEPS * STEP) + (STEPS - step) * STEP + 999) / 1000
+}

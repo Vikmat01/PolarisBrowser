@@ -9,3 +9,24 @@ internal class BarRefresh {
         sheets = if (visible) sheets + 1 else (sheets - 1).coerceAtLeast(0)
     }
 }
+
+// Limit texture sampling independently from capsule gestures and shader animation.
+internal class TexturePacing {
+    private var slow = 0
+    private var last = -1L
+    private var dirty = true
+
+    fun changed() { dirty = true }
+    fun ready(nowNs: Long, limit: Int): Boolean {
+        val fps = minOf(limit, if (slow >= 4) 30 else 60)
+        if (!dirty || (last >= 0 && nowNs - last < 980_000_000L / fps)) return false
+        last = nowNs
+        dirty = false
+        return true
+    }
+
+    fun copied(durationMs: Long, success: Boolean) {
+        if (!success) dirty = true
+        slow = (slow + if (durationMs >= 16) 2 else -1).coerceIn(0, 10)
+    }
+}

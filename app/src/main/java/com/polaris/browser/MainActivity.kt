@@ -233,7 +233,10 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         tabLifecycle.cancelPreview()
-        autoRun?.cancel()
+        autoRun?.let {
+            val interactive = getSystemService(android.os.PowerManager::class.java).isInteractive
+            it.cancel(if (interactive) "activity_paused" else "screen_off")
+        }
         super.onPause()
         Effects.onChange = null
         stopMetrics?.invoke()
@@ -286,7 +289,7 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        autoRun?.let { it.cancel(); return }
+        autoRun?.let { it.cancel("back"); return }
         when {
             videoFrame != null -> videoCallback?.onCustomViewHidden() ?: hideVideo()
             editPanel != null -> closeEdit()
