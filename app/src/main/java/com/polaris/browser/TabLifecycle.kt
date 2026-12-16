@@ -19,7 +19,7 @@ internal class TabLifecycle(private val activity: MainActivity) {
     private var stopped = false
 
     fun schedule() {
-        trimPreviews(TabMemory.THUMB_BYTES)
+        trimPreviews(TabMemory.previewBudget(lowRam, false))
         if (!stopped && !activity.main.hasCallbacks(sweep) && activity.tabs.count { it.web != null } > TabMemory.target(lowRam, false))
             activity.main.postDelayed(sweep, TabMemory.IDLE_MS)
     }
@@ -29,7 +29,16 @@ internal class TabLifecycle(private val activity: MainActivity) {
         activity.main.removeCallbacks(sweep)
     }
 
+    fun onUiHidden() {
+        if (!stopped) trimPreviews(TabMemory.previewBudget(lowRam, true))
+    }
+
     private fun trimPreviews(max: Int) {
+        if (max == 0) {
+            activity.tabs.forEach { it.thumb = null }
+            return
+        }
+        if (activity.tabs.sumOf { it.thumb?.allocationByteCount?.toLong() ?: 0L } <= max) return
         var budget = max
         for (t in activity.tabs.sortedByDescending { it.lastActive }) {
             val size = t.thumb?.allocationByteCount ?: continue

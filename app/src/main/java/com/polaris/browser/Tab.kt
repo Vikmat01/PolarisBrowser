@@ -19,6 +19,7 @@ class Tab(
     internal var restoreY = 0
     internal val access = ScriptAccess()
     internal val scriptCallbackKey = java.util.UUID.randomUUID().toString()
+    internal var appliedSettings: WebOptions? = null
     var web: WebView? = null
     /** Host we silently moved from http to https; if https fails we offer plain http. */
     var upgrading: String? = null

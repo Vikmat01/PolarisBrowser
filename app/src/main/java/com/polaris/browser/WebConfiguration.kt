@@ -35,6 +35,7 @@ internal fun MainActivity.configuredWeb(t: Tab): WebView? {
     s.javaScriptCanOpenWindowsAutomatically = true
     s.mediaPlaybackRequiresUserGesture = true
     s.setGeolocationEnabled(true)
+    t.appliedSettings = null
     applySettings(w, t)
     if (prefs.gpc && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
         try { WebViewCompat.addDocumentStartJavaScript(w, GPC_JS, setOf("*")) } catch (_: Exception) {}
@@ -44,14 +45,23 @@ internal fun MainActivity.configuredWeb(t: Tab): WebView? {
     return w
 }
 
+internal data class WebOptions(
+    val httpsOnly: Boolean, val block3p: Boolean, val javascript: Boolean,
+    val textZoom: Int, val forceDark: Boolean, val desktop: Boolean
+)
+
 internal fun MainActivity.applySettings(w: WebView, t: Tab) {
+    val options = WebOptions(prefs.httpsOnly, prefs.block3p, prefs.javascript,
+        prefs.textZoom, prefs.forceDark, t.desktop)
+    if (t.appliedSettings == options) return
     val s = w.settings
-    s.mixedContentMode = if (prefs.httpsOnly) WebSettings.MIXED_CONTENT_NEVER_ALLOW else WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-    if (!t.incognito) CookieManager.getInstance().setAcceptThirdPartyCookies(w, !prefs.block3p)
-    s.javaScriptEnabled = prefs.javascript
-    s.textZoom = prefs.textZoom
-    s.userAgentString = if (t.desktop) desktopUa else mobileUa
+    s.mixedContentMode = if (options.httpsOnly) WebSettings.MIXED_CONTENT_NEVER_ALLOW else WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+    if (!t.incognito) CookieManager.getInstance().setAcceptThirdPartyCookies(w, !options.block3p)
+    s.javaScriptEnabled = options.javascript
+    s.textZoom = options.textZoom
+    s.userAgentString = if (options.desktop) desktopUa else mobileUa
     if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
-        WebSettingsCompat.setAlgorithmicDarkeningAllowed(s, prefs.forceDark)
+        WebSettingsCompat.setAlgorithmicDarkeningAllowed(s, options.forceDark)
     }
+    t.appliedSettings = options
 }

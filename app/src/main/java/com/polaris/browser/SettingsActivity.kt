@@ -341,28 +341,32 @@ class SettingsActivity : Activity() {
         head.addView(label(this, "Цвет", 16f, p.text), lp(0, WRAP, 1f))
         head.addView(label(this, accentByKey(prefs.accent).name, 15f, p.dim))
         sec.box.addView(head, lp(MATCH, WRAP))
-        val row = hbox(this).apply { setPadding(dp(10), dp(4), dp(10), dp(14)); gravity = Gravity.CENTER }
-        ACCENTS.forEach { a ->
-            val sel = a.key == prefs.accent
-            val c = if (p.dark) a.dark else a.light
-            val cell = FrameLayout(this).apply {
-                setOnClickListener { prefs.accent = a.key; render() }
-                pressable(0.85f)
+        ACCENTS.chunked(6).forEachIndexed { index, accents ->
+            val row = hbox(this).apply { setPadding(dp(10), 0, dp(10), if (index == 0) 0 else dp(10)) }
+            accents.forEach { a ->
+                val sel = a.key == prefs.accent
+                val c = if (p.dark) a.dark else a.light
+                val cell = FrameLayout(this).apply {
+                    contentDescription = a.name
+                    isSelected = sel
+                    setOnClickListener { prefs.accent = a.key; render() }
+                    pressable(0.85f)
+                }
+                if (sel) cell.addView(android.view.View(this).apply {
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        shape = android.graphics.drawable.GradientDrawable.OVAL
+                        setStroke(dp(2), c)
+                    }
+                }, FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER))
+                cell.addView(android.view.View(this).apply {
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(c)
+                    }
+                }, FrameLayout.LayoutParams(dp(if (sel) 26 else 28), dp(if (sel) 26 else 28), Gravity.CENTER))
+                row.addView(cell, lp(0, dp(48), 1f))
             }
-            if (sel) cell.addView(android.view.View(this).apply {
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    shape = android.graphics.drawable.GradientDrawable.OVAL
-                    setStroke(dp(2), c)
-                }
-            }, FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER))
-            cell.addView(android.view.View(this).apply {
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(c)
-                }
-            }, FrameLayout.LayoutParams(dp(if (sel) 26 else 28), dp(if (sel) 26 else 28), Gravity.CENTER))
-            row.addView(cell, lp(0, dp(40), 1f))
+            sec.box.addView(row, lp(MATCH, WRAP))
         }
-        sec.box.addView(row, lp(MATCH, WRAP))
     }
 
     private fun pickImage() {

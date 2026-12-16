@@ -52,6 +52,14 @@ val ACCENTS = listOf(
         intArrayOf(0xFFD3F78E.toInt(), 0xFFB0F2C2.toInt(), 0xFFFBEA84.toInt()), intArrayOf(0xFF3A5E10.toInt(), 0xFF14613A.toInt(), 0xFF6B4B10.toInt())),
     Accent("graphite", "Графит", 0xFF3F4856.toInt(), 0xFFD5DCE6.toInt(),
         intArrayOf(0xFFDCE0E7.toInt(), 0xFFC9CED8.toInt(), 0xFFE6E9EF.toInt()), intArrayOf(0xFF20252E.toInt(), 0xFF323A47.toInt(), 0xFF15181E.toInt())),
+    Accent("ice", "Лёд", 0xFF87E3FF.toInt(), 0xFF87E3FF.toInt(),
+        intArrayOf(0xFF16476A.toInt(), 0xFF173C8C.toInt(), 0xFF0C626A.toInt()), intArrayOf(0xFF16476A.toInt(), 0xFF173C8C.toInt(), 0xFF0C626A.toInt())),
+    Accent("lavender", "Лаванда", 0xFFDBBCFF.toInt(), 0xFFDBBCFF.toInt(),
+        intArrayOf(0xFF523790.toInt(), 0xFF584275.toInt(), 0xFF294370.toInt()), intArrayOf(0xFF523790.toInt(), 0xFF584275.toInt(), 0xFF294370.toInt())),
+    Accent("amber", "Янтарь", 0xFFFFD477.toInt(), 0xFFFFD477.toInt(),
+        intArrayOf(0xFF86511E.toInt(), 0xFF924029.toInt(), 0xFF604A16.toInt()), intArrayOf(0xFF86511E.toInt(), 0xFF924029.toInt(), 0xFF604A16.toInt())),
+    Accent("powder", "Пудра", 0xFFFFBCCE.toInt(), 0xFFFFBCCE.toInt(),
+        intArrayOf(0xFF753A63.toInt(), 0xFF8B3749.toInt(), 0xFF51416E.toInt()), intArrayOf(0xFF753A63.toInt(), 0xFF8B3749.toInt(), 0xFF51416E.toInt())),
 )
 
 fun accentByKey(k: String) = ACCENTS.firstOrNull { it.key == k } ?: ACCENTS[0]
@@ -435,6 +443,7 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
 
     /** Grow the sheet out of the address-bar capsule instead of sliding up from the screen edge. */
     fun fromBar(b: GlassBar): GlassSheet {
+        coveredBar = b
         val r = b.capsuleRect() ?: return this
         bar = b; barRect = r
         val sw = act.resources.displayMetrics.widthPixels
@@ -446,7 +455,7 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
     fun adaptive(menu: Boolean, layout: (Boolean) -> Unit) {
         var wide = act.resources.configuration.run { screenWidthDp >= 480 && screenWidthDp > screenHeightDp }
         fun arrange(width: Int, rotated: Boolean) {
-            if (menu) {
+            if (menu || (rotated && barRect != null)) {
                 val params = card.layoutParams as FrameLayout.LayoutParams
                 if (wide || rotated) {
                     morph?.cancel()
@@ -461,9 +470,11 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
                         translationY = 0f
                     }
                     card.background?.setBounds(0, 0, card.width, card.height)
-                    params.setMargins(act.dp(8), act.dp(8), act.dp(8), act.dp(8))
+                    params.leftMargin = act.dp(8)
+                    params.rightMargin = act.dp(8)
+                    card.clipBounds = null
                     params.gravity = Gravity.BOTTOM or Gravity.RIGHT
-                    params.width = if (wide) minOf(act.dp(400), width - act.dp(16)) else MATCH
+                    params.width = if (menu && wide) minOf(act.dp(400), width - act.dp(16)) else MATCH
                     card.layoutParams = params
                 }
             }
@@ -502,6 +513,8 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
         val bh = barRect?.height() ?: h
         val top = (h - bh) * (1f - f)
         card.background?.setBounds(0, top.toInt(), w, h)
+        // Keep tab thumbnails inside the growing surface even without outline clipping.
+        if (fullHeight) card.clipBounds = if (f >= 1f) null else Rect(0, top.toInt(), w, h)
         card.invalidateOutline(); card.invalidate()
         // cross-fade with the capsule at the small end so the hand-off is seamless
         card.alpha = (f / 0.3f).coerceIn(0f, 1f)
@@ -509,7 +522,7 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
         for (i in 0 until card.childCount) card.getChildAt(i).apply { alpha = a; translationY = (1f - a) * act.dp(18) }
     }
 
-    private val snap: Backdrop? = if (Lens.supported) Backdrop(act, 0.5f, makeSoft = true) else null
+    private val snap: Backdrop? = if (Lens.supported) Backdrop(act, sheet = true) else null
 
     /** Clear droplet lens for small controls placed on this sheet (null when unsupported). */
     fun lensFor(host: View, radiusDp: Float): Drawable? {
@@ -572,8 +585,16 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
         }
     }
 
+    private var coveredBar: GlassBar? = null
+
+    override fun onStop() {
+        coveredBar?.sheetVisibility(false)
+        super.onStop()
+    }
+
     override fun onStart() {
         super.onStart()
+        coveredBar?.sheetVisibility(true)
         snap?.let { b ->
             val dv = act.window.decorView
             b.capture(Rect(0, 0, dv.width, dv.height))
@@ -588,7 +609,7 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
             bar?.fadeContent(false)
             morph = ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = 520
-                interpolator = OvershootInterpolator(0.9f)
+                interpolator = if (fullHeight) PathInterpolator(0.2f, 0f, 0f, 1f) else OvershootInterpolator(0.9f)
                 addUpdateListener { morphStep(it.animatedValue as Float) }
                 start()
             }
@@ -821,7 +842,7 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
         alpha = 0f
     }
     val content = LiquidFrame(act, jelly = Lens.supported)
-    val backdrop = Backdrop(act, 0.5f, makeSoft = true)
+    val backdrop = Backdrop(act)
     private var lens: Drawable? = null
     private var shownY = 0
     private var hidden = false
@@ -920,6 +941,8 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
     fun setHidden(hide: Boolean) {
         if (hide == hidden) return
         hidden = hide
+        idle.removeCallbacks(idleTick)
+        if (!hide && idleOn) idle.postDelayed(idleTick, 1300)
         val w = window ?: return
         val from = w.attributes.y
         val to = if (hide) -(frame.height + act.dp(24)) else shownY
@@ -1101,10 +1124,16 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
     private val frameCb = Choreographer.FrameCallback { tick() }
     private val idle = Handler(Looper.getMainLooper())
     private var idleOn = false
+    private val refresh = BarRefresh()
+
+    internal fun sheetVisibility(visible: Boolean) {
+        refresh.sheetVisibility(visible)
+        updateRefresh()
+    }
     private val idleTick = object : Runnable {
         override fun run() {
-            if (!idleOn) return
-            if (!looping && !hidden) captureBand()
+            if (!idleOn || hidden) return
+            if (!looping) captureBand()
             idle.postDelayed(this, 1300)
         }
     }
@@ -1117,10 +1146,15 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
     }
 
     fun setIdleRefresh(on: Boolean) {
-        if (!Lens.supported) return
-        idleOn = on
+        refresh.resumed = on
+        updateRefresh()
+    }
+
+    private fun updateRefresh() {
+        if (!Lens.supported || idleOn == refresh.enabled) return
+        idleOn = refresh.enabled
         idle.removeCallbacks(idleTick)
-        if (on) idle.post(idleTick) else {
+        if (idleOn) idle.post(idleTick) else {
             Choreographer.getInstance().removeFrameCallback(frameCb)
             looping = false
             liveUntil = 0
@@ -1128,6 +1162,10 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
     }
 
     private fun tick() {
+        if (hidden && anim?.isRunning != true) {
+            looping = false
+            return
+        }
         captureBand()
         if (SystemClock.uptimeMillis() < liveUntil) Choreographer.getInstance().postFrameCallback(frameCb) else looping = false
     }

@@ -4,6 +4,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TabMemoryTest {
+    @Test fun previewBudgetsRespectVisibilityAndDevice() {
+        val mib = 1024 * 1024
+        assertEquals(6 * mib, TabMemory.previewBudget(false, false))
+        assertEquals(3 * mib, TabMemory.previewBudget(true, false))
+        for (lowRam in listOf(true, false)) assertEquals(2 * mib, TabMemory.previewBudget(lowRam, true))
+    }
+
+    @Test fun accentKeysAreUniqueAndRestorable() {
+        assertEquals(12, ACCENTS.map { it.key }.distinct().size)
+        for (key in listOf("ice", "lavender", "amber", "powder")) {
+            assertEquals(key, accentByKey(key).key)
+            assertEquals(3, accentByKey(key).auroraD.size)
+        }
+    }
+
     @Test fun activeAndPrivateTabsAlwaysStayLoaded() {
         for (pressure in listOf(true, false)) {
             assertFalse(TabMemory.eligible(Long.MAX_VALUE, true, false, false, pressure))

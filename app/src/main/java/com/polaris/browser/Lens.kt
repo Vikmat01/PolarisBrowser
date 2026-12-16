@@ -116,7 +116,10 @@ half4 main(float2 p) {
  * own surfaces, so they never see themselves). Optionally also keeps a
  * pre-smoothed copy for heavily frosted surfaces, so they stay grain-free.
  */
-class Backdrop(private val act: Activity, private val scale: Float = 0.5f, private val makeSoft: Boolean = false) {
+class Backdrop(private val act: Activity, private val sheet: Boolean = false) {
+    // Sheets sample only the frosted texture. Skip the largest intermediate.
+    private val scale = if (sheet) 0.25f else 0.5f
+    private val passes = if (sheet) 2 else 3
     var bitmap: Bitmap? = null; private set
     var shader: BitmapShader? = null; private set
     var softShader: BitmapShader? = null; private set
@@ -125,7 +128,7 @@ class Backdrop(private val act: Activity, private val scale: Float = 0.5f, priva
     private val softPaint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
     private val softRect = Rect()
     private var softSrc: Bitmap? = null
-    var softScale = scale / 8f; private set
+    var softScale = scale / (1 shl passes); private set
     val rect = Rect()
     private val pool = ArrayDeque<Bitmap>()
     private var busy = false
@@ -156,12 +159,12 @@ class Backdrop(private val act: Activity, private val scale: Float = 0.5f, priva
                     bitmap = target
                     rect.set(copy)
                     shader = linear(target)
-                    if (makeSoft) {
+                    run {
                         // successive halving with bilinear filtering ≈ smooth gaussian;
                         // into reused bitmaps so scrolling doesn't churn the GC
                         var s: Bitmap = target
                         var lvl = 0
-                        while (lvl < 3 && s.width > 8 && s.height > 8) {
+                        while (lvl < passes && s.width > 8 && s.height > 8) {
                             val nw = s.width / 2; val nh = s.height / 2
                             var d = softBufs.getOrNull(lvl)
                             if (d == null || d.width != nw || d.height != nh) {
