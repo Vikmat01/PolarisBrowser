@@ -2,6 +2,10 @@ pluginManagement {
     repositories {
         google()
         mavenCentral()
+        // Last resort for Kotlin plugin resolution, never for app dependencies.
+        gradlePluginPortal {
+            content { includeGroupByRegex("org[.]jetbrains[.]kotlin([.].*)?") }
+        }
     }
 }
 dependencyResolutionManagement {
