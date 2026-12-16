@@ -443,6 +443,7 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
 
     /** Grow the sheet out of the address-bar capsule instead of sliding up from the screen edge. */
     fun fromBar(b: GlassBar): GlassSheet {
+        coveredBar = b
         val r = b.capsuleRect() ?: return this
         bar = b; barRect = r
         val sw = act.resources.displayMetrics.widthPixels
@@ -521,7 +522,7 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
         for (i in 0 until card.childCount) card.getChildAt(i).apply { alpha = a; translationY = (1f - a) * act.dp(18) }
     }
 
-    private val snap: Backdrop? = if (Lens.supported) Backdrop(act, 0.5f, makeSoft = true) else null
+    private val snap: Backdrop? = if (Lens.supported) Backdrop(act, sheet = true) else null
 
     /** Clear droplet lens for small controls placed on this sheet (null when unsupported). */
     fun lensFor(host: View, radiusDp: Float): Drawable? {
@@ -584,8 +585,16 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
         }
     }
 
+    private var coveredBar: GlassBar? = null
+
+    override fun onStop() {
+        coveredBar?.sheetVisibility(false)
+        super.onStop()
+    }
+
     override fun onStart() {
         super.onStart()
+        coveredBar?.sheetVisibility(true)
         snap?.let { b ->
             val dv = act.window.decorView
             b.capture(Rect(0, 0, dv.width, dv.height))
@@ -833,7 +842,7 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
         alpha = 0f
     }
     val content = LiquidFrame(act, jelly = Lens.supported)
-    val backdrop = Backdrop(act, 0.5f, makeSoft = true)
+    val backdrop = Backdrop(act)
     private var lens: Drawable? = null
     private var shownY = 0
     private var hidden = false
@@ -1115,6 +1124,12 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
     private val frameCb = Choreographer.FrameCallback { tick() }
     private val idle = Handler(Looper.getMainLooper())
     private var idleOn = false
+    private val refresh = BarRefresh()
+
+    internal fun sheetVisibility(visible: Boolean) {
+        refresh.sheetVisibility(visible)
+        updateRefresh()
+    }
     private val idleTick = object : Runnable {
         override fun run() {
             if (!idleOn || hidden) return
@@ -1131,10 +1146,15 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
     }
 
     fun setIdleRefresh(on: Boolean) {
-        if (!Lens.supported) return
-        idleOn = on
+        refresh.resumed = on
+        updateRefresh()
+    }
+
+    private fun updateRefresh() {
+        if (!Lens.supported || idleOn == refresh.enabled) return
+        idleOn = refresh.enabled
         idle.removeCallbacks(idleTick)
-        if (on) idle.post(idleTick) else {
+        if (idleOn) idle.post(idleTick) else {
             Choreographer.getInstance().removeFrameCallback(frameCb)
             looping = false
             liveUntil = 0
