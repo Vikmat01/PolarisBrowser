@@ -30,6 +30,7 @@ fun MainActivity.showMenu() {
         val cell = vbox(this).apply { gravity = Gravity.CENTER_HORIZONTAL }
         val btn = LiquidFrame(this@showMenu).apply {
             background = s.lensFor(this, 29f) ?: GlassDrawable(dp(29).toFloat(), if (p.dark) 0x26FFFFFF else 0x14000000, p.dark, density)
+            contentDescription = txt
             foreground = ripple(this@showMenu, null, 30f)
             setOnClickListener { s.dismiss(); on() }
             pressable(0.86f)
@@ -57,7 +58,16 @@ fun MainActivity.showMenu() {
         s.content.addView(quick, lp(MATCH, WRAP))
     }
 
-    val sc = ScrollView(this)
+    val sc = object : ScrollView(this) {
+        var landscape = false
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val available = MeasureSpec.getSize(heightMeasureSpec)
+            val limit = (resources.displayMetrics.heightPixels * 0.68f).toInt()
+            val height = if (landscape || limit <= 0) heightMeasureSpec
+                else MeasureSpec.makeMeasureSpec(minOf(available, limit), MeasureSpec.AT_MOST)
+            super.onMeasure(widthMeasureSpec, height)
+        }
+    }
     val list = vbox(this)
     sc.addView(list)
     // rows go into scrollable list
@@ -121,7 +131,8 @@ fun MainActivity.showMenu() {
 
     origContent.addView(sc, lp(MATCH, WRAP))
     s.adaptive(menu = true) { wide ->
-        sc.layoutParams = lp(MATCH, if (wide) WRAP else (resources.displayMetrics.heightPixels * 0.68f).toInt())
+        sc.landscape = wide
+        sc.requestLayout()
     }
     s.show()
 }
@@ -194,11 +205,20 @@ fun MainActivity.showTabs() {
             android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
         isSaveEnabled = false
     }
+    search.setOnEditorActionListener { view, action, _ ->
+        if (action != android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) false else {
+            view.clearFocus()
+            getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+                .hideSoftInputFromWindow(view.windowToken, 0)
+            true
+        }
+    }
     tools.addView(search, lp(0, dp(40), 1f))
     val recent = iconButton(this, Ic.HISTORY, 40, 20) { closedTabs(s) }.apply {
         contentDescription = "Недавно закрытые"
     }
     tools.addView(recent)
+    var switching = false
     fun segBtn(text: String, inc: Boolean) = TextView(this).apply {
         this.text = text; gravity = Gravity.CENTER
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
@@ -207,7 +227,9 @@ fun MainActivity.showTabs() {
             if (showInc != inc) {
                 showInc = inc
                 collapsed.clear()
+                switching = true
                 search.text.clear()
+                switching = false
                 scroll.scrollTo(0, 0)
                 animateCards = true
                 render()
@@ -221,6 +243,7 @@ fun MainActivity.showTabs() {
     render = {
         listOf(bNormal to false, bInc to true).forEach { (b, inc) ->
             val sel = inc == showInc
+            b.isSelected = sel
             b.background = if (sel) glass(this, 16f, p, strong = true) else null
             b.setTextColor(if (sel) (if (inc) p.incognito else p.text) else p.dim)
             b.text = (if (inc) "Инкогнито" else "Вкладки") + " · " + tabs.count { it.incognito == inc }
@@ -235,7 +258,8 @@ fun MainActivity.showTabs() {
                 gravity = Gravity.CENTER; maxLines = 3; setPadding(0, dp(60), 0, 0)
             }, lp(MATCH, WRAP))
         }
-        val cardW = ((scroll.width - dp(12)) / 2).coerceAtLeast(1)
+        val columns = SheetLayout.columns(scroll.width, dp(12), dp(132))
+        val cardW = ((scroll.width - dp(12) * (columns - 1)) / columns).coerceAtLeast(1)
         val cardH = if (wide) scroll.height.coerceAtLeast(dp(128)) else (cardW * 1.35f).toInt()
         val reveal = unfoldAfterDrop
         unfoldAfterDrop = null
@@ -277,7 +301,7 @@ fun MainActivity.showTabs() {
                 grid.addView(header, lp(MATCH, dp(40)).apply { bottomMargin = dp(6) })
             }
             grid.addView(stack, lp(MATCH, WRAP))
-            list.chunked(2).forEach { pair ->
+            list.chunked(columns).forEach { pair ->
                 cardIndex++
                 val row = hbox(this).apply { gravity = Gravity.TOP; clipChildren = false }
                 pair.forEachIndexed { i, tab ->
@@ -319,7 +343,7 @@ fun MainActivity.showTabs() {
                     head.addView(iconButton(this, Ic.CLOSE, 30, 16, p.dim) {
                         val c = card
                         c.isEnabled = false
-                        c.animate().alpha(0f).scaleX(0.82f).scaleY(0.82f).translationY(-dp(10).toFloat())
+                        c.animate().setStartDelay(0).alpha(0f).scaleX(0.82f).scaleY(0.82f).translationY(-dp(10).toFloat())
                             .setDuration(200).setInterpolator(EASE_OUT).withEndAction {
                                 val last = tabs.count { it.incognito == showInc } == 1
                                 if (last && !showInc) {
@@ -331,7 +355,7 @@ fun MainActivity.showTabs() {
                                     animateCards = false; render()
                                 }
                             }.start()
-                    })
+                    }.apply { contentDescription = "Закрыть вкладку «${tab.displayTitle}»" })
                     col.addView(head)
                     val thumb = ImageView(this).apply {
                         scaleType = ImageView.ScaleType.CENTER_CROP
@@ -350,8 +374,8 @@ fun MainActivity.showTabs() {
                     }
                     col.addView(thumb, lp(MATCH, 0, 1f))
                     card.addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
-                    row.addView(card, lp(cardW, cardH).apply { if (i == 0) marginEnd = dp(12) })
-                    if (animateCards && !folded) card.animateIn(cardIndex * 2 + i, 24f)
+                    row.addView(card, lp(cardW, cardH).apply { if (columns == 2 && i == 0) marginEnd = dp(12) })
+                    if (animateCards && !folded && cardIndex <= 6) card.animateIn((cardIndex - 1) * columns + i, 24f)
                 }
                 stack.addView(row, lp(MATCH, WRAP).apply { bottomMargin = dp(if (pair.last() === list.last()) 6 else 12) })
             }
@@ -369,6 +393,7 @@ fun MainActivity.showTabs() {
     }
 
     search.doAfterTextChanged {
+        if (switching) return@doAfterTextChanged
         animateCards = false
         scroll.scrollTo(0, 0)
         render()
@@ -393,7 +418,7 @@ fun MainActivity.showTabs() {
     bottom.addView(pill("+  Новая", true) { s.dismiss(); newTab(null, showInc) }, lp(0, dp(46), 1.3f))
     val rail = vbox(this)
     scroll.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, oright, ob ->
-        if (r-l != oright-ol || b-t != ob-ot) {
+        if (r-l != oright-ol || (wide && b-t != ob-ot)) {
             render()
             animateCards = false
         }
@@ -645,7 +670,7 @@ private fun MainActivity.renameDialog(e: Entry, done: () -> Unit) {
     }
     s.content.addView(f, lp(MATCH, WRAP).apply { bottomMargin = dp(10) })
     s.row(Ic.STAR, "Сохранить", color = p.accent) { db.renameBookmark(e.id, f.text.toString()); s.dismiss(); done() }
-    s.show()
+    s.showScrollable()
 }
 
 // ───────────────────────── page videos ─────────────────────────
@@ -670,7 +695,7 @@ fun MainActivity.findPageVideos() {
                 urls.take(12).forEachIndexed { i, u ->
                     s.row(Ic.PLAY, "Видео ${i + 1}", u) { s.dismiss(); PlayerActivity.open(this, u, t.url, t.title, cookie(u), w.settings.userAgentString, t.incognito) }
                 }
-                s.show()
+                s.showScrollable()
             }
         }
     }

@@ -263,7 +263,7 @@ class SettingsActivity : Activity() {
                     }
                 }
                 confirm.row(null, "Отмена") { confirm.dismiss() }
-                confirm.show()
+                confirm.showScrollable()
             }
         }
         sheet.showScrollable()
@@ -294,7 +294,7 @@ class SettingsActivity : Activity() {
                 if (accepted) setStableOnly(false) else render()
             }
         }
-        sheet.show()
+        sheet.showScrollable()
     }
 
     private inner class Section(val box: LinearLayout) {
@@ -457,6 +457,6 @@ class SettingsActivity : Activity() {
         options.forEach { (k, n) ->
             s.row(if (k == cur) Ic.STAR else null, n, color = if (k == cur) p.accent else p.text) { s.dismiss(); on(k) }
         }
-        s.show()
+        s.showScrollable()
     }
 }

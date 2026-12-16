@@ -388,7 +388,7 @@ fun View.pop() {
 fun View.animateIn(index: Int, dy: Float = 18f) {
     if (Effects.level == Quality.ECO) return
     alpha = 0f; translationY = dp(dy).toFloat()
-    animate().alpha(1f).translationY(0f).setStartDelay(30L + index * 22L).setDuration(320).setInterpolator(EASE_OUT).start()
+    animate().alpha(1f).translationY(0f).setStartDelay(SheetLayout.delay(index)).setDuration(320).setInterpolator(EASE_OUT).start()
 }
 
 fun icon(ctx: Context, path: String, color: Int = Palette.cur.text) = IconDrawable(path, color)
@@ -577,7 +577,7 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
                 val compat = WindowInsetsCompat.toWindowInsetsCompat(ins, view)
                 val nb = compat.getInsets(WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.ime())
                 val safe = compat.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-                root.setPadding(safe.left, safe.top, safe.right, nb.bottom)
+                root.setPadding(safe.left, safe.top, safe.right, maxOf(safe.bottom, nb.bottom))
                 ins
             }
             androidx.core.view.WindowInsetsControllerCompat(this, decorView).apply {
@@ -614,16 +614,16 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
             bar?.fadeContent(false)
             morph = ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = 520
-                interpolator = if (fullHeight) PathInterpolator(0.2f, 0f, 0f, 1f) else OvershootInterpolator(0.9f)
+                interpolator = PathInterpolator(0.2f, 0f, 0f, 1f)
                 addUpdateListener { morphStep(it.animatedValue as Float) }
                 start()
             }
         } else card.post {
-            card.translationY = card.height * 0.6f + act.dp(40)
+            if (closing) return@post
+            card.translationY = minOf(card.height * 0.25f, act.dp(72).toFloat())
             card.scaleX = 0.96f; card.scaleY = 0.96f
-            card.alpha = 1f
-            card.animate().translationY(0f).scaleX(1f).scaleY(1f).setDuration(460)
-                .setInterpolator(OvershootInterpolator(0.85f)).start()
+            card.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(340)
+                .setInterpolator(EASE_OUT).start()
         }
     }
 
@@ -655,7 +655,8 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
             }
             return
         }
-        card.animate().translationY(card.height.toFloat() + act.dp(60)).setDuration(240)
+        card.animate().translationY(card.translationY + minOf(card.height * 0.25f, act.dp(72).toFloat()))
+            .alpha(0f).scaleX(0.96f).scaleY(0.96f).setDuration(240)
             .setInterpolator(PathInterpolator(0.4f, 0f, 1f, 1f))
             .withEndAction { try { super.dismiss() } catch (_: Exception) {} }.start()
         window?.let { w ->
@@ -672,11 +673,19 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
         var startY = 0f
         v.setOnTouchListener { _, e ->
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { startY = e.rawY; true }
+                MotionEvent.ACTION_DOWN -> {
+                    if (closing || morph?.isRunning == true) return@setOnTouchListener false
+                    card.animate().cancel()
+                    card.alpha = 1f
+                    card.scaleX = 1f
+                    card.scaleY = 1f
+                    startY = e.rawY - (card.translationY - baseTy)
+                    true
+                }
                 MotionEvent.ACTION_MOVE -> { card.translationY = baseTy + (e.rawY - startY).coerceAtLeast(0f); true }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    if (card.translationY - baseTy > act.dp(110)) dismiss()
-                    else card.animate().translationY(baseTy).setDuration(300).setInterpolator(OvershootInterpolator(1.2f)).start()
+                    if (SheetLayout.shouldClose(e.actionMasked == MotionEvent.ACTION_UP, card.translationY - baseTy, act.dp(110))) dismiss()
+                    else card.animate().translationY(baseTy).setDuration(240).setInterpolator(EASE_OUT).start()
                     true
                 }
                 else -> false
