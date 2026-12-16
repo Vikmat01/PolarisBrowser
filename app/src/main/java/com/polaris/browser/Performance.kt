@@ -13,7 +13,25 @@ import java.io.OutputStream
 import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
-internal class Recording(val version: String, val mode: String, val automatic: Boolean) {
+internal class Recording(val version: String, val mode: String, val automatic: Boolean,
+                         val plan: List<Pair<String, Experiment>>) {
+    val trials = mutableListOf(Trial(plan.first().first, plan.first().second, 0, 0))
+    val config get() = trials.last().config
+    val comparing get() = plan.size > 1
+
+    // Keep the 600 ms transition between configurations out of phase summaries.
+    fun beginTrial() {
+        val current = trials.last()
+        trials[trials.lastIndex] = current.copy(firstRow = log.size / PerformanceLog.WIDTH, startMs = elapsed())
+    }
+
+    fun advance(): Boolean {
+        trials.last().endRow = log.size / PerformanceLog.WIDTH
+        val (name, options) = plan.getOrNull(trials.size) ?: return false
+        trials.add(Trial(name, options, log.size / PerformanceLog.WIDTH, elapsed()))
+        return true
+    }
+
     val log = PerformanceLog()
     val startNs = System.nanoTime()
     val start = SystemClock.uptimeMillis()
@@ -24,12 +42,39 @@ internal class Recording(val version: String, val mode: String, val automatic: B
     fun write(out: OutputStream) {
         JsonWriter(out.bufferedWriter()).use { j ->
             j.beginObject()
-            j.name("schema").value(2L)
+            j.name("schema").value(3L)
             j.name("version").value(version)
             j.name("model").value(Build.MODEL)
             j.name("androidSdk").value(Build.VERSION.SDK_INT.toLong())
             j.name("effects").value(mode)
-            j.name("scenario").value(if (automatic) "local12-v1" else "manual")
+            j.name("scenario").value(if (comparing) "compare12-v1" else if (automatic) "local12-v1" else "manual")
+            j.name("trials").beginArray()
+            trials.forEach { trial ->
+                val until = trial.endRow ?: (log.size / PerformanceLog.WIDTH)
+                var frames = 0L
+                var late = 0L
+                for (row in trial.firstRow until until) {
+                    val offset = row * PerformanceLog.WIDTH
+                    val budget = log.data[offset + 4]
+                    if (budget <= 0) continue
+                    frames++
+                    if (log.data[offset + 2] > budget) late++
+                }
+                j.beginObject()
+                j.name("name").value(trial.name)
+                j.name("firstRow").value(trial.firstRow.toLong())
+                j.name("endRowExclusive").value(until.toLong())
+                j.name("startMs").value(trial.startMs.toLong())
+                j.name("frames").value(frames)
+                j.name("overBudget").value(late)
+                j.name("noBar").value(trial.config.noBar)
+                j.name("noPanels").value(trial.config.noPanels)
+                j.name("noThumbs").value(trial.config.noThumbs)
+                j.name("noHome").value(trial.config.noHome)
+                j.name("qualityLock").value(trial.config.lock?.key ?: "none")
+                j.endObject()
+            }
+            j.endArray()
             j.name("result").value(result)
             j.name("durationMs").value(duration)
             j.name("frames").value(log.frames.toLong())
@@ -42,7 +87,7 @@ internal class Recording(val version: String, val mode: String, val automatic: B
             j.endArray().name("levels").beginArray()
             Quality.entries.forEach { j.value(it.key) }
             j.endArray().name("columns").beginArray()
-            listOf("elapsedMs","eventIndex","durationUsOrHeapKiB","levelIndex","budgetUs","displayHz","lostReports","layoutUs","drawUs","gpuUs").forEach { j.value(it) }
+            listOf("elapsedMs","eventIndex","durationUsOrHeapKiB","levelIndex","budgetUs","displayHz","lostReports","layoutUs","drawUs","gpuUs","inputUs","syncUs","commandUs","swapBuffersUs","unknownDelayUs").forEach { j.value(it) }
             j.endArray().name("samples").beginArray()
             for (i in 0 until log.size step PerformanceLog.WIDTH) {
                 j.beginArray()
@@ -77,11 +122,13 @@ internal object Performance {
     }
 
     fun available(a: Activity) = UpdateVersion.parse(Updater.current(a))?.preview != null
-    fun start(a: Activity, auto: Boolean) {
+    val config get() = running?.config
+    fun start(a: Activity, auto: Boolean, options: Experiment, compare: Boolean = false) {
         if (running != null || !available(a)) return
         val mode = Prefs(a).effects
+        val plan = if (compare) Experiment.comparison(Effects.level) else listOf("single" to options)
         finished = null
-        running = Recording(Updater.current(a), Quality.choices.firstOrNull { it.first == mode }?.first ?: "auto", auto)
+        running = Recording(Updater.current(a), Quality.choices.firstOrNull { it.first == mode }?.first ?: "auto", auto, plan)
         next = SystemClock.uptimeMillis()
         tick.run()
     }
@@ -93,6 +140,7 @@ internal object Performance {
         r.result = reason
         running = null
         finished = r
+        Effects.onChange?.invoke()
     }
 
     fun mark() = if (running == null) 0L else System.nanoTime()
@@ -103,11 +151,12 @@ internal object Performance {
     }
 
     fun frame(event: PerfEvent, total: Long, budget: Long, hz: Float, lost: Int,
-              layoutNs: Long, drawNs: Long, gpuNs: Long) {
+              layoutNs: Long, drawNs: Long, gpuNs: Long, inputNs: Long, syncNs: Long,
+              commandNs: Long, swapNs: Long, delayNs: Long) {
         val r = running ?: return
         if (total <= 0 || budget <= 0) return
         r.log.add(r.elapsed(), event, (total/1000).toInt(), Effects.level.ordinal,
-            (budget/1000).toInt(), hz.roundToInt(), lost, layoutNs, drawNs, gpuNs)
+            (budget/1000).toInt(), hz.roundToInt(), lost, layoutNs, drawNs, gpuNs, inputNs, syncNs, commandNs, swapNs, delayNs)
     }
 
     fun panel(sheet: GlassSheet, event: PerfEvent, started: Long, test: Boolean) {
@@ -141,16 +190,38 @@ internal object Performance {
                 val log = saved.log
                 sheet.row(Ic.DOWNLOAD, "Экспортировать отчёт", "Кадров ${log.frames} · сверх бюджета ${log.late}") {
                     val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                        .setType("application/json").putExtra(Intent.EXTRA_TITLE, "Polaris-${if (saved.automatic) "auto" else "manual"}-${System.currentTimeMillis()}.json")
+                        .setType("application/json").putExtra(Intent.EXTRA_TITLE, "Polaris-${if (saved.comparing) "compare" else if (saved.automatic) "auto" else "manual"}-${System.currentTimeMillis()}.json")
                     try { a.startActivityForResult(intent, EXPORT) } catch (_: Exception) { toast(a,"Не удалось открыть выбор файла") }
                 }
             }
+            sheet.row(Ic.TUNE, "Сравнительный тест", "6 прогонов · 90 с · качество фиксировано") {
+                start(a, true, Experiment(), compare = true)
+                sheet.dismiss()
+                a.finish()
+            }
+            var options = Experiment()
             sheet.row(Ic.PLAY, "Начать запись", "Для остановки вернитесь сюда") {
-                start(a,false); sheet.dismiss(); a.finish()
+                start(a, false, options); sheet.dismiss(); a.finish()
             }
             sheet.row(Ic.HISTORY, "Автоматический тест", "12 локальных вкладок · около 15 секунд") {
-                start(a,true); sheet.dismiss(); a.finish()
+                start(a, true, options); sheet.dismiss(); a.finish()
             }
+            sheet.content.addView(label(a, "Только для ручной записи и одиночного автотеста", 14f, Palette.cur.dim).apply { maxLines = 3 })
+            fun toggle(title: String, change: (Boolean) -> Unit) {
+                val sw = android.widget.Switch(a).apply {
+                    tintSwitch(this)
+                    setOnCheckedChangeListener { _, checked -> change(checked) }
+                    isClickable = false
+                    isFocusable = false
+                }
+                val row = sheet.row(null, title) { sw.toggle() }
+                row.addView(sw)
+            }
+            toggle("Без фона строки адреса") { options = options.copy(noBar = it) }
+            toggle("Без фона панелей") { options = options.copy(noPanels = it) }
+            toggle("Без создания миниатюр") { options = options.copy(noThumbs = it) }
+            toggle("Без анимации главной") { options = options.copy(noHome = it) }
+            toggle("Зафиксировать качество") { options = options.copy(lock = if (it) Effects.level else null) }
         }
         sheet.showScrollable()
     }

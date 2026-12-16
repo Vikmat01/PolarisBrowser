@@ -1190,7 +1190,7 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
 
     /** Keep refreshing the refraction every frame for [ms] (scrolling, loading, animations). */
     fun kick(ms: Long = 700) {
-        if (!Lens.supported || !idleOn || (hidden && anim?.isRunning != true)) return
+        if (backdrop.disabled || !Lens.supported || !idleOn || (hidden && anim?.isRunning != true)) return
         liveUntil = maxOf(liveUntil, SystemClock.uptimeMillis() + ms)
         if (!looping) { looping = true; Choreographer.getInstance().postFrameCallback(frameCb) }
     }

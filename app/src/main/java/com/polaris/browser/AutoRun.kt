@@ -46,7 +46,22 @@ internal class AutoRun private constructor(private val activity: MainActivity) {
         if (Performance.running?.automatic != true || activity.isFinishing || activity.isDestroyed) {
             finish("interrupted"); return
         }
-        if (step == 6) { finish("completed"); return }
+        val recording = Performance.running ?: return
+        if (step == 6) {
+            if (!recording.advance()) { finish("completed"); return }
+            tabs.forEach { it.thumb = null }
+            handler.postDelayed({ cycle(0) }, 600)
+            return
+        }
+        if (recording.comparing) {
+            if (step == 0) recording.beginTrial()
+            activity.glassBar.kick(500)
+            val index = recording.trials.size
+            for (n in step * 2..step * 2 + 1) {
+                (pages.getChildAt(n) as TextView).text = activity.getString(
+                    R.string.perf_trial, index, recording.plan.size, n + 1)
+            }
+        }
         val index = step * 2
         fun switchTo(n: Int) {
             val start = Performance.mark()

@@ -7,7 +7,7 @@ internal enum class PerfEvent {
 
 // One bounded allocation per recording. No page data or per-frame objects.
 internal class PerformanceLog(capacity: Int = 50000) {
-    companion object { const val WIDTH = 10 }
+    companion object { const val WIDTH = 15 }
     val data = IntArray(capacity * WIDTH)
     var size = 0
         private set
@@ -23,7 +23,9 @@ internal class PerformanceLog(capacity: Int = 50000) {
         private set
 
     fun add(ms: Int, event: PerfEvent, value: Int, quality: Int, budgetUs: Int = 0,
-            hz: Int = 0, dropped: Int = 0, layoutNs: Long = -1, drawNs: Long = -1, gpuNs: Long = -1) {
+            hz: Int = 0, dropped: Int = 0, layoutNs: Long = -1, drawNs: Long = -1, gpuNs: Long = -1,
+            inputNs: Long = -1, syncNs: Long = -1, commandNs: Long = -1,
+            swapNs: Long = -1, delayNs: Long = -1) {
         if (ms < 0 || value < 0) return
         if (budgetUs > 0) {
             frames++
@@ -42,6 +44,11 @@ internal class PerformanceLog(capacity: Int = 50000) {
         data[size++] = micros(layoutNs)
         data[size++] = micros(drawNs)
         data[size++] = micros(gpuNs)
+        data[size++] = micros(inputNs)
+        data[size++] = micros(syncNs)
+        data[size++] = micros(commandNs)
+        data[size++] = micros(swapNs)
+        data[size++] = micros(delayNs)
     }
 
     private fun micros(ns: Long): Int {

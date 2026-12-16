@@ -139,6 +139,7 @@ class Backdrop(private val act: Activity, private val sheet: Boolean = false) {
     var softScale = scale / (1 shl passes); private set
     val rect = Rect()
     private val pool = ArrayDeque<Bitmap>()
+    val disabled get() = if (sheet) Performance.config?.noPanels == true else Performance.config?.noBar == true
     private var busy = false
     private val listeners = mutableListOf<() -> Unit>()
     val pixelScale get() = scale
@@ -152,7 +153,7 @@ class Backdrop(private val act: Activity, private val sheet: Boolean = false) {
 
     /** Copy [src] (window coordinates) asynchronously; listeners fire when ready. */
     fun capture(src: Rect, done: ((Boolean) -> Unit)? = null) {
-        if (busy || src.isEmpty) { done?.invoke(false); return }
+        if (disabled || busy || src.isEmpty) { done?.invoke(false); return }
         val started = Performance.mark()
         val w = (src.width() * scale).toInt().coerceAtLeast(1)
         val h = (src.height() * scale).toInt().coerceAtLeast(1)
@@ -271,7 +272,7 @@ class LensDrawable(
         if (b.isEmpty) return
         val w = b.width().toFloat(); val h = b.height().toFloat()
         val r = minOf(radiusDp * d, h / 2f, w / 2f)
-        val bs = if (soft) backdrop.softShader else backdrop.shader
+        val bs = if (backdrop.disabled) null else if (soft) backdrop.softShader else backdrop.shader
         if (bs == null) {
             fallback.color = (glassTint and 0x00FFFFFF) or 0xE6000000.toInt()
             c.drawRoundRect(RectF(b), r, r, fallback)

@@ -110,6 +110,7 @@ internal fun MainActivity.closeAll(incognito: Boolean) {
 }
 
 internal fun capturePreview(t: Tab, w: View) {
+    if (Performance.config?.noThumbs == true) return
     if (w.width <= 0 || w.height <= 0) return
     val started = Performance.mark()
     try {
