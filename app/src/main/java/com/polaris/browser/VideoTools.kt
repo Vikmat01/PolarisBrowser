@@ -62,7 +62,7 @@ internal class VideoTools(
         setPadding(margin, margin, margin, 0)
         setOnApplyWindowInsetsListener { view, ins ->
             val cut = WindowInsetsCompat.toWindowInsetsCompat(ins, view)
-                .getInsets(WindowInsetsCompat.Type.displayCutout())
+                .getInsets(WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.systemBars())
             setPadding(margin + cut.left, margin + cut.top, margin + cut.right, 0)
             ins
         }
