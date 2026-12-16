@@ -223,7 +223,7 @@ fun MainActivity.showTabs() {
         for ((section, list) in sections) {
             if (section.pinned || section.group.isNotEmpty() || sections.size > 1) {
                 val name = if (section.pinned) "Закреплённые" else section.group.ifEmpty { "Без группы" }
-                val header = hbox(this)
+                val header = hbox(this).apply { setPadding(dp(14), 0, dp(14), 0) }
                 if (section.pinned) {
                     header.addView(ImageView(this).apply { setImageDrawable(icon(this@showTabs, Ic.STAR, p.text)) },
                         lp(dp(16), dp(16)).apply { marginEnd = dp(8) })
@@ -246,7 +246,7 @@ fun MainActivity.showTabs() {
                     true
                 }
                 header.dropTarget(list.first())
-                grid.addView(header, lp(MATCH, dp(40)))
+                grid.addView(header, lp(MATCH, dp(40)).apply { bottomMargin = dp(6) })
                 if (query.isEmpty() && section in collapsed) continue
             }
             list.chunked(2).forEach { pair ->
@@ -323,7 +323,7 @@ fun MainActivity.showTabs() {
                     row.addView(card, lp(cardW, cardH).apply { if (i == 0) marginEnd = dp(12) })
                     if (animateCards) card.animateIn(grid.childCount * 2 + i, 24f)
                 }
-                grid.addView(row, lp(MATCH, WRAP).apply { bottomMargin = dp(12) })
+                grid.addView(row, lp(MATCH, WRAP).apply { bottomMargin = dp(if (pair.last() === list.last()) 6 else 12) })
             }
         }
     }
