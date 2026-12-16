@@ -53,3 +53,26 @@ internal class TabScroll(context: Context) : ScrollView(context) {
         return super.dispatchDragEvent(event)
     }
 }
+
+// Continue the system drag shadow into the header without copying the thumbnail.
+internal fun View.absorbCard(card: View, x: Float, y: Float, done: () -> Unit) {
+    val host = rootView as android.view.ViewGroup
+    val origin = IntArray(2)
+    val root = IntArray(2)
+    getLocationInWindow(origin)
+    host.getLocationInWindow(root)
+    val ghost = object : View(context) {
+        override fun onDraw(canvas: Canvas) = card.draw(canvas)
+    }
+    ghost.layout(0, 0, card.width, card.height)
+    ghost.x = origin[0] - root[0] + x - card.width / 2f
+    ghost.y = origin[1] - root[1] + y - card.height / 2f
+    ghost.scaleX = .5f
+    ghost.scaleY = .5f
+    host.overlay.add(ghost)
+    ghost.animate().scaleX(.1f).scaleY(.1f).alpha(0f).setDuration(185)
+        .setInterpolator(EASE_OUT).withEndAction {
+            host.overlay.remove(ghost)
+            if (isAttachedToWindow) done()
+        }.start()
+}
