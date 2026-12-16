@@ -81,7 +81,7 @@ internal fun MainActivity.feedHome(t: Tab) {
     val o = JSONObject().put("dark", pal.dark).put("incognito", t.incognito)
         .put("aurora", aur).put("accent", hex(pal.accent))
         .put("top", (statusTop / density).toInt())
-        .put("anim", prefs.homeAnim && Effects.level != Quality.ECO)
+        .put("anim", prefs.homeAnim && Performance.config?.noHome != true && Effects.level != Quality.ECO)
     if (!t.incognito && prefs.homeBgVer > 0 && java.io.File(filesDir, "home_bg.jpg").exists())
         o.put("bg", "https://polaris.local/home-bg?v=${prefs.homeBgVer}")
     t.thumb = null // home look may have changed; recapture when leaving the tab

@@ -11,8 +11,8 @@ import android.view.Window
 // Main-thread only. No URLs, device identifiers or frame history leave the process.
 internal object Effects {
     private var policy: EffectPolicy? = null
-    val level get() = policy?.level ?: Quality.BALANCED
-    val copyFps get() = policy?.copyFps ?: level.fps
+    val level get() = Performance.config?.lock ?: policy?.level ?: Quality.BALANCED
+    val copyFps get() = Performance.config?.lock?.fps ?: policy?.copyFps ?: level.fps
     private var selection = ""
     var onChange: (() -> Unit)? = null
 
@@ -49,9 +49,14 @@ internal object Effects {
                     w.decorView.display?.refreshRate ?: 60f, lost,
                     metrics.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION),
                     metrics.getMetric(FrameMetrics.DRAW_DURATION),
-                    if (Build.VERSION.SDK_INT >= 31) metrics.getMetric(FrameMetrics.GPU_DURATION) else -1L)
+                    if (Build.VERSION.SDK_INT >= 31) metrics.getMetric(FrameMetrics.GPU_DURATION) else -1L,
+                    metrics.getMetric(FrameMetrics.INPUT_HANDLING_DURATION),
+                    metrics.getMetric(FrameMetrics.SYNC_DURATION),
+                    metrics.getMetric(FrameMetrics.COMMAND_ISSUE_DURATION),
+                    metrics.getMetric(FrameMetrics.SWAP_BUFFERS_DURATION),
+                    metrics.getMetric(FrameMetrics.UNKNOWN_DELAY_DURATION))
             }
-            if (!p.adaptive || metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME) == 1L) return@OnFrameMetricsAvailableListener
+            if (Performance.config?.lock != null || !p.adaptive || metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME) == 1L) return@OnFrameMetricsAvailableListener
             val old = p.level
             p.frame(metrics.getMetric(FrameMetrics.TOTAL_DURATION), budget)
             if (old != p.level) onChange?.invoke()
