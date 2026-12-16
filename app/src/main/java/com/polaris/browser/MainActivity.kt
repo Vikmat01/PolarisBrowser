@@ -189,7 +189,17 @@ class MainActivity : Activity() {
         sp.edit { putInt("welcomeEdition", WELCOME_EDITION) }
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) tabLifecycle.cancelPreview()
+        else cur?.let { tabLifecycle.queuePreview(it) }
+    }
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> tabLifecycle.cancelPreview()
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> cur?.let { tabLifecycle.queuePreview(it) }
+        }
         autoRun?.let { it.cancel(); return true }
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) cur?.restoreUrl = null
         if (::glassBar.isInitialized) glassBar.kick(if (ev.actionMasked == MotionEvent.ACTION_UP) 900 else 400)
@@ -222,6 +232,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        tabLifecycle.cancelPreview()
         autoRun?.cancel()
         super.onPause()
         Effects.onChange = null
@@ -739,6 +750,7 @@ class MainActivity : Activity() {
 
         w.setOnScrollChangeListener { _, _, y, _, oy ->
             if (cur?.web !== w) return@setOnScrollChangeListener
+            tabLifecycle.queuePreview(t)
             scheduleSample(140)
             glassBar.kick(450)
             if (t.restoreUrl != null) return@setOnScrollChangeListener
@@ -848,6 +860,8 @@ class MainActivity : Activity() {
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
             if (view !== t.web) return
             t.epoch++
+            t.thumb = null
+            if (cur === t) tabLifecycle.cancelPreview()
             if (t.restoreUrl != url) t.restoreUrl = null
             prompts.cancel(t)
             t.url = url
@@ -877,6 +891,7 @@ class MainActivity : Activity() {
             if (view !== t.web) return
             if (t.restoreUrl != null) t.restorePosition(this@MainActivity, view, url)
             t.progress = 100
+            tabLifecycle.queuePreview(t)
             if (t.upgrading != null && url.toUri().host?.lowercase() == t.upgrading && url.startsWith("https")) t.upgrading = null
             if (cur === t) { scheduleSample(80); glassBar.kick(1200); main.postDelayed({ if (cur === t) sampleTop() }, 900) }
             if (url.startsWith(Tab.HOME)) {

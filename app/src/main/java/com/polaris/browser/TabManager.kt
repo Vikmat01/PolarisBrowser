@@ -36,7 +36,6 @@ internal fun MainActivity.selectTab(t: Tab) {
     if (old != null && old !== t) {
         prompts.cancel(old)
         old.backgroundSince = android.os.SystemClock.elapsedRealtime()
-        capture(old)
         old.web?.onPause()
     }
     cur = t
@@ -66,6 +65,7 @@ internal fun MainActivity.selectTab(t: Tab) {
     tabLifecycle.schedule()
     showBar(true, force = true)
     updateChrome()
+    tabLifecycle.queuePreview(t)
     scheduleSample(320)
     glassBar.kick(900)
 }
@@ -109,10 +109,6 @@ internal fun MainActivity.closeAll(incognito: Boolean) {
     } else updateChrome()
 }
 
-private fun MainActivity.capture(t: Tab) {
-    capturePreview(t, t.web ?: return)
-}
-
 internal fun capturePreview(t: Tab, w: View) {
     if (w.width <= 0 || w.height <= 0) return
     val started = Performance.mark()
@@ -126,11 +122,6 @@ internal fun capturePreview(t: Tab, w: View) {
         t.thumb = b
     } catch (_: Throwable) {
     } finally { Performance.end(PerfEvent.THUMBNAIL, started) }
-}
-
-internal fun MainActivity.captureCurrent() {
-    cur?.let { capture(it) }
-    tabLifecycle.schedule()
 }
 
 internal fun MainActivity.saveSession() {

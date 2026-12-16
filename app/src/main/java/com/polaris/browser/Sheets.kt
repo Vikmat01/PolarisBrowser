@@ -144,7 +144,7 @@ fun MainActivity.showMenu(testTab: Tab? = null): GlassSheet? {
 
 fun MainActivity.showTabs(testTabs: MutableList<Tab>? = null, selected: Tab? = null): GlassSheet {
     val started = Performance.mark()
-    if (testTabs == null) captureCurrent()
+    if (testTabs == null) tabLifecycle.cancelPreview()
     val tabs = testTabs ?: this.tabs
     val s = GlassSheet(this, fullHeight = true).fromBar(glassBar)
     val p = Palette.cur
