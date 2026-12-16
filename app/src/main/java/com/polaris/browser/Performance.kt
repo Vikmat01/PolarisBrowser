@@ -24,7 +24,7 @@ internal class Recording(val version: String, val mode: String, val automatic: B
     fun write(out: OutputStream) {
         JsonWriter(out.bufferedWriter()).use { j ->
             j.beginObject()
-            j.name("schema").value(1L)
+            j.name("schema").value(2L)
             j.name("version").value(version)
             j.name("model").value(Build.MODEL)
             j.name("androidSdk").value(Build.VERSION.SDK_INT.toLong())
@@ -42,7 +42,7 @@ internal class Recording(val version: String, val mode: String, val automatic: B
             j.endArray().name("levels").beginArray()
             Quality.entries.forEach { j.value(it.key) }
             j.endArray().name("columns").beginArray()
-            listOf("elapsedMs","eventIndex","durationUsOrHeapKiB","levelIndex","budgetUs","displayHz","lostReports").forEach { j.value(it) }
+            listOf("elapsedMs","eventIndex","durationUsOrHeapKiB","levelIndex","budgetUs","displayHz","lostReports","layoutUs","drawUs","gpuUs").forEach { j.value(it) }
             j.endArray().name("samples").beginArray()
             for (i in 0 until log.size step PerformanceLog.WIDTH) {
                 j.beginArray()
@@ -102,11 +102,12 @@ internal object Performance {
         r.log.add(r.elapsed(), event, ((System.nanoTime() - mark).coerceAtLeast(0) / 1000).toInt(), Effects.level.ordinal)
     }
 
-    fun frame(event: PerfEvent, total: Long, budget: Long, hz: Float, lost: Int) {
+    fun frame(event: PerfEvent, total: Long, budget: Long, hz: Float, lost: Int,
+              layoutNs: Long, drawNs: Long, gpuNs: Long) {
         val r = running ?: return
         if (total <= 0 || budget <= 0) return
         r.log.add(r.elapsed(), event, (total/1000).toInt(), Effects.level.ordinal,
-            (budget/1000).toInt(), hz.roundToInt(), lost)
+            (budget/1000).toInt(), hz.roundToInt(), lost, layoutNs, drawNs, gpuNs)
     }
 
     fun panel(sheet: GlassSheet, event: PerfEvent, started: Long, test: Boolean) {

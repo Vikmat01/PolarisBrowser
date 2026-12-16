@@ -1217,7 +1217,7 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
             return
         }
         val more = SystemClock.uptimeMillis() < liveUntil
-        if (!more || frameTime - lastCopy >= 980_000_000L / Effects.level.fps) {
+        if (!more || frameTime - lastCopy >= 980_000_000L / Effects.copyFps) {
             captureBand()
             lastCopy = frameTime
         }

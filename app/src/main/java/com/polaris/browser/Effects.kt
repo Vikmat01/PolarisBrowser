@@ -12,6 +12,7 @@ import android.view.Window
 internal object Effects {
     private var policy: EffectPolicy? = null
     val level get() = policy?.level ?: Quality.BALANCED
+    val copyFps get() = policy?.copyFps ?: level.fps
     private var selection = ""
     var onChange: (() -> Unit)? = null
 
@@ -45,7 +46,10 @@ internal object Effects {
                 (1e9 / (w.decorView.display?.refreshRate ?: 60f).coerceIn(30f, 240f)).toLong()
             if (Performance.running != null) {
                 Performance.frame(event, metrics.getMetric(FrameMetrics.TOTAL_DURATION), budget,
-                    w.decorView.display?.refreshRate ?: 60f, lost)
+                    w.decorView.display?.refreshRate ?: 60f, lost,
+                    metrics.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION),
+                    metrics.getMetric(FrameMetrics.DRAW_DURATION),
+                    if (Build.VERSION.SDK_INT >= 31) metrics.getMetric(FrameMetrics.GPU_DURATION) else -1L)
             }
             if (!p.adaptive || metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME) == 1L) return@OnFrameMetricsAvailableListener
             val old = p.level

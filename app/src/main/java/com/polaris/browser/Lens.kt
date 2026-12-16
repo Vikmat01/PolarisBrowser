@@ -126,8 +126,8 @@ half4 main(float2 p) {
  */
 class Backdrop(private val act: Activity, private val sheet: Boolean = false) {
     // Sheets sample only the frosted texture. Skip the largest intermediate.
-    private val scale = if (sheet) 0.25f else 0.5f
-    private val passes = if (sheet) 2 else 3
+    private val scale = if (sheet) 0.125f else 0.5f
+    private val passes = if (sheet) 1 else 3
     var bitmap: Bitmap? = null; private set
     var shader: BitmapShader? = null; private set
     var softShader: BitmapShader? = null; private set
@@ -167,7 +167,7 @@ class Backdrop(private val act: Activity, private val sheet: Boolean = false) {
                     bitmap?.let { pool.addLast(it) }
                     bitmap = target
                     rect.set(copy)
-                    shader = linear(target)
+                    if (!sheet) shader = linear(target)
                     run {
                         // successive halving with bilinear filtering ≈ smooth gaussian;
                         // into reused bitmaps so scrolling doesn't churn the GC

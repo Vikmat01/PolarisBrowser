@@ -42,4 +42,17 @@ class EffectPolicyTest {
         assertFalse(isLocalHome("https://example.org/#" + Tab.HOME))
         assertFalse(isLocalHome(null))
     }
+
+    @Test fun burstLimitsOnlyAdaptiveCopiesUntilRecovery() {
+        frames(1, 25)
+        assertEquals(120, policy.copyFps)
+        frames(1, 25)
+        assertEquals(15, policy.copyFps)
+        assertEquals(Quality.HIGH, policy.level)
+        frames(18, 12)
+        assertEquals(120, policy.copyFps)
+        policy.select("balanced")
+        frames(50, 25)
+        assertEquals(60, policy.copyFps)
+    }
 }

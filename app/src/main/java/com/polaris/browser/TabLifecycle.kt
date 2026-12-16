@@ -18,6 +18,42 @@ internal class TabLifecycle(private val activity: MainActivity) {
     private val sweep = Runnable { trim(false) }
     private var stopped = false
 
+    // WebView.draw must run on the UI thread. Debounce input and use an idle
+    // slot instead of blocking the tab button or drawing the entire window.
+    private var generation = 0L
+    private var lastPreview = 0L
+    private var pending: Runnable? = null
+
+    fun cancelPreview() {
+        generation++
+        pending?.let { activity.main.removeCallbacks(it) }
+        pending = null
+    }
+
+    fun queuePreview(t: Tab) {
+        if (stopped || activity.cur !== t) return
+        cancelPreview()
+        val token = generation
+        val epoch = t.epoch
+        val delay = maxOf(650L, lastPreview + 1800L - SystemClock.uptimeMillis())
+        val task = Runnable {
+            pending = null
+            android.os.Looper.myQueue().addIdleHandler {
+                val web = t.web
+                if (!stopped && token == generation && activity.cur === t && epoch == t.epoch &&
+                    web != null && web.isShown && web.hasWindowFocus() && t.progress == 100 &&
+                    activity.videoFrame == null && activity.autoRun == null && !activity.isFinishing) {
+                    capturePreview(t, web)
+                    lastPreview = SystemClock.uptimeMillis()
+                    schedule()
+                }
+                false
+            }
+        }
+        pending = task
+        activity.main.postDelayed(task, delay)
+    }
+
     fun schedule() {
         trimPreviews(TabMemory.previewBudget(lowRam, false))
         if (!stopped && !activity.main.hasCallbacks(sweep) && activity.tabs.count { it.web != null } > TabMemory.target(lowRam, false))
@@ -25,6 +61,7 @@ internal class TabLifecycle(private val activity: MainActivity) {
     }
 
     fun dispose() {
+        cancelPreview()
         stopped = true
         activity.main.removeCallbacks(sweep)
     }
