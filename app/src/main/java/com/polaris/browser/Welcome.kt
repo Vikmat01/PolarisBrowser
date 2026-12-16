@@ -26,7 +26,7 @@ internal fun MainActivity.showWelcome(kind: Welcome): GlassSheet {
     sheet.welcomeBackdrop(WelcomeSky(this))
     val body = vbox(this)
     sheet.content.addView(ScrollView(this).apply { addView(body) }, lp(MATCH, WRAP))
-    body.addView(label(this, if (first) "Добро пожаловать в Polaris" else "Что нового в Polaris 2.32", 21f, p.text, true).apply {
+    body.addView(label(this, if (first) "Добро пожаловать в Polaris" else "Что нового в Polaris ${Updater.current(this)}", 21f, p.text, true).apply {
         setPadding(dp(10), dp(6), dp(8), dp(14))
     })
     val items = if (first) listOf(
@@ -66,7 +66,7 @@ internal fun MainActivity.showWelcome(kind: Welcome): GlassSheet {
         button("Начать сразу", false) {}
         button("Настроить", true) { startActivity(Intent(this, SettingsActivity::class.java)) }
     } else {
-        button("Все изменения", false) { newTab("https://github.com/Vikmat01/PolarisBrowser/releases/tag/v2.32", false) }
+        button("Все изменения", false) { newTab("https://github.com/Vikmat01/PolarisBrowser/releases/tag/v${Updater.current(this)}", false) }
         button("Продолжить", true) {}
     }
     body.addView(actions, lp(MATCH, WRAP).apply { topMargin = dp(24) })
