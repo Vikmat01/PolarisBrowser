@@ -7,5 +7,5 @@
     <string name="louder">Увеличить громкость</string>
     <string name="quieter">Уменьшить громкость</string>
     <string name="perf_page">Тест Polaris · %1$d / 12\n\n%2$s\n\nНажмите для остановки</string>
-    <string name="perf_trial">Прогон %1$d из %2$d · вкладка %3$d / 12\n\nНажмите для остановки</string>
+    <string name="perf_trial">Прогон %1$d из %2$d · ещё ≈ %4$d с\n%3$s\nВкладка %5$d / 12\n\nНажмите для остановки</string>
 </resources>

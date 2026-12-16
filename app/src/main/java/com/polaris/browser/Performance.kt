@@ -10,7 +10,6 @@ import android.util.JsonWriter
 import android.view.View
 import androidx.core.view.doOnPreDraw
 import java.io.OutputStream
-import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
 internal class Recording(val version: String, val mode: String, val automatic: Boolean,
@@ -121,12 +120,29 @@ internal object Performance {
         }
     }
 
+    private val storage by lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
+    private fun partial(a: Activity) = java.io.File(a.noBackupFilesDir, "interrupted-performance.json")
+
+    fun savePartial(a: Activity) {
+        val report = finished ?: return
+        val file = partial(a)
+        storage.execute {
+            val temp = java.io.File(file.parentFile, file.name + ".tmp")
+            runCatching {
+                temp.outputStream().use { report.write(it) }
+                check(temp.renameTo(file))
+            }.onFailure { temp.delete() }
+        }
+    }
+
     fun available(a: Activity) = UpdateVersion.parse(Updater.current(a))?.preview != null
     val config get() = running?.config
     fun start(a: Activity, auto: Boolean, options: Experiment, compare: Boolean = false) {
         if (running != null || !available(a)) return
         val mode = Prefs(a).effects
         val plan = if (compare) Experiment.comparison(Effects.level) else listOf("single" to options)
+        val file = partial(a)
+        storage.execute { file.delete() }
         finished = null
         running = Recording(Updater.current(a), Quality.choices.firstOrNull { it.first == mode }?.first ?: "auto", auto, plan)
         next = SystemClock.uptimeMillis()
@@ -162,6 +178,7 @@ internal object Performance {
     fun panel(sheet: GlassSheet, event: PerfEvent, started: Long, test: Boolean) {
         sheet.metricEvent = event
         if (test) {
+            sheet.content.keepScreenOn = true
             sheet.content.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             sheet.content.descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
             sheet.blockTestInput = true
@@ -186,11 +203,25 @@ internal object Performance {
                 menu(a)
             }
         } else {
-            if (saved != null) {
-                val log = saved.log
-                sheet.row(Ic.DOWNLOAD, "Экспортировать отчёт", "Кадров ${log.frames} · сверх бюджета ${log.late}") {
+            if (saved != null || partial(a).isFile) {
+                val kind = when {
+                    saved == null -> "interrupted"
+                    saved.comparing -> "compare"
+                    saved.automatic -> "auto"
+                    else -> "manual"
+                }
+                val status = when (saved?.result) {
+                    null -> "Сохранён прерванный тест"
+                    "activity_paused" -> "Приложение приостановлено"
+                    "screen_off" -> "Экран выключен"
+                    "user_cancelled", "back" -> "Остановлено пользователем"
+                    "timeout" -> "Истекло время записи"
+                    "interrupted" -> "Тест прерван"
+                    else -> "Кадров ${saved.log.frames} · сверх бюджета ${saved.log.late}"
+                }
+                sheet.row(Ic.DOWNLOAD, "Экспортировать отчёт", status) {
                     val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                        .setType("application/json").putExtra(Intent.EXTRA_TITLE, "Polaris-${if (saved.comparing) "compare" else if (saved.automatic) "auto" else "manual"}-${System.currentTimeMillis()}.json")
+                        .setType("application/json").putExtra(Intent.EXTRA_TITLE, "Polaris-$kind-${System.currentTimeMillis()}.json")
                     try { a.startActivityForResult(intent, EXPORT) } catch (_: Exception) { toast(a,"Не удалось открыть выбор файла") }
                 }
             }
@@ -227,11 +258,16 @@ internal object Performance {
     }
 
     fun export(a: Activity, uri: android.net.Uri) {
-        val r = finished ?: return
-        if (uri.scheme != "content") return
+        val r = finished
+        val file = partial(a)
+        if (uri.scheme != "content" || !available(a) || (r == null && !file.isFile)) return
         val app = a.applicationContext
-        thread {
-            val ok = runCatching { requireNotNull(app.contentResolver.openOutputStream(uri,"wt")).use { r.write(it) } }.isSuccess
+        storage.execute {
+            val ok = runCatching {
+                requireNotNull(app.contentResolver.openOutputStream(uri,"wt")).use { out ->
+                    if (r != null) r.write(out) else file.inputStream().use { it.copyTo(out) }
+                }
+            }.isSuccess
             handler.post { toast(app, if (ok) "Отчёт сохранён" else "Не удалось записать файл") }
         }
     }

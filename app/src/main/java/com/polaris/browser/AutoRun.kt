@@ -19,7 +19,12 @@ internal class AutoRun private constructor(private val activity: MainActivity) {
         }
     }
 
-    fun cancel() = finish("cancelled")
+    fun cancel(reason: String = "user_cancelled") = finish(reason)
+
+    private val progress = android.widget.ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
+        isIndeterminate = false
+        progressTintList = android.content.res.ColorStateList.valueOf(Palette.cur.accent)
+    }
 
     private val handler = Handler(Looper.getMainLooper())
     private val pages = ViewFlipper(activity)
@@ -29,6 +34,8 @@ internal class AutoRun private constructor(private val activity: MainActivity) {
     private var dialog: GlassSheet? = null
 
     private fun begin() {
+        // The view owns the wake request. Removing it preserves any existing video flag.
+        pages.keepScreenOn = true
         pages.setBackgroundColor(Palette.cur.bg)
         tabs.forEachIndexed { index, tab ->
             pages.addView(TextView(activity).apply {
@@ -39,7 +46,12 @@ internal class AutoRun private constructor(private val activity: MainActivity) {
             })
         }
         activity.root.addView(pages, FrameLayout.LayoutParams(MATCH, MATCH))
-        handler.postDelayed({ cycle(0) }, 600)
+        activity.root.addView(progress, FrameLayout.LayoutParams(MATCH, activity.dp(8), Gravity.CENTER).apply {
+            leftMargin = activity.dp(48)
+            rightMargin = activity.dp(48)
+            topMargin = activity.dp(64)
+        })
+        handler.postDelayed({ cycle(0) }, TrialClock.SETTLE)
     }
 
     private fun cycle(step: Int) {
@@ -47,20 +59,33 @@ internal class AutoRun private constructor(private val activity: MainActivity) {
             finish("interrupted"); return
         }
         val recording = Performance.running ?: return
-        if (step == 6) {
+        if (step == TrialClock.STEPS) {
             if (!recording.advance()) { finish("completed"); return }
             tabs.forEach { it.thumb = null }
-            handler.postDelayed({ cycle(0) }, 600)
+            handler.postDelayed({ cycle(0) }, TrialClock.SETTLE)
             return
         }
         if (recording.comparing) {
             if (step == 0) recording.beginTrial()
             activity.glassBar.kick(500)
-            val index = recording.trials.size
-            for (n in step * 2..step * 2 + 1) {
-                (pages.getChildAt(n) as TextView).text = activity.getString(
-                    R.string.perf_trial, index, recording.plan.size, n + 1)
-            }
+        }
+        val trial = recording.trials.size
+        val total = recording.plan.size
+        val stage = when (recording.trials.last().name) {
+            "baseline" -> "Исходный режим"
+            "baselineRepeat" -> "Повтор исходного режима"
+            "noBar" -> "Без захвата фона строки"
+            "noPanels" -> "Без захвата фона панелей"
+            "noGlassCopies" -> "Без обоих захватов"
+            "noThumbnails" -> "Без миниатюр"
+            else -> "Автотест"
+        }
+        progress.max = total * TrialClock.STEPS
+        progress.progress = (trial - 1) * TrialClock.STEPS + step + 1
+        val seconds = TrialClock.remainingSeconds(total, trial, step)
+        for (n in step * 2..step * 2 + 1) {
+            (pages.getChildAt(n) as TextView).text = activity.getString(
+                R.string.perf_trial, trial, total, stage, seconds, n + 1)
         }
         val index = step * 2
         fun switchTo(n: Int) {
@@ -76,9 +101,9 @@ internal class AutoRun private constructor(private val activity: MainActivity) {
                 else activity.showTabs(tabs, tabs[index + 1])
             handler.postDelayed({
                 dialog?.dismiss()
-                handler.postDelayed({ cycle(step + 1) }, 750)
-            }, 1100)
-        }, 500)
+                handler.postDelayed({ cycle(step + 1) }, TrialClock.CLOSE)
+            }, TrialClock.OPEN)
+        }, TrialClock.SWITCH)
     }
 
     private fun finish(result: String) {
@@ -86,8 +111,11 @@ internal class AutoRun private constructor(private val activity: MainActivity) {
         activity.autoRun = null
         handler.removeCallbacksAndMessages(null)
         dialog?.dismiss()
+        pages.keepScreenOn = false
+        activity.root.removeView(progress)
         activity.root.removeView(pages)
         Performance.stop(result)
+        if (result != "completed") Performance.savePartial(activity)
         if (!activity.isFinishing && !activity.isDestroyed)
             toast(activity, "Запись остановлена. Экспорт в настройках диагностики")
     }
