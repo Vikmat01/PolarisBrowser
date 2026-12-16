@@ -116,15 +116,17 @@ private fun ViewGroup.tabItems() = descendants.filter {
     (it.tag is Tab || it.tag is TabSection) && it.isShown
 }
 
-internal class TabReflow(grid: ViewGroup, private val source: Tab, target: View, x: Float, y: Float) {
+private val CLOSE_REFLOW = android.view.animation.PathInterpolator(.32f, 0f, .22f, 1f)
+
+internal class TabReflow(grid: ViewGroup, private val source: Tab? = null, target: View = grid, x: Float = 0f, y: Float = 0f) {
     private val before = grid.tabItems().associate { it.tag to it.windowPosition() }
-    private val drop = target.windowPosition().let { TabPosition(it.x + x, it.y + y) }
+    private val drop = if (source == null) null else target.windowPosition().let { TabPosition(it.x + x, it.y + y) }
 
     fun play(grid: ViewGroup) {
         grid.doOnPreDraw {
             for (item in grid.tabItems()) {
-                val dragged = item.tag === source
-                val start = if (dragged) drop.centered(item.width, item.height)
+                val dragged = source != null && item.tag === source
+                val start = if (dragged && drop != null) drop.centered(item.width, item.height)
                     else before[item.tag] ?: continue
                 val offset = start.offsetTo(item.windowPosition())
                 if (!dragged && offset.x == 0f && offset.y == 0f) continue
@@ -137,7 +139,7 @@ internal class TabReflow(grid: ViewGroup, private val source: Tab, target: View,
                 }
                 item.animate().translationX(0f).translationY(0f).translationZ(0f)
                     .scaleX(1f).scaleY(1f).setDuration(if (dragged) 330 else 290)
-                    .setInterpolator(EASE_OUT).start()
+                    .setInterpolator(if (source == null) CLOSE_REFLOW else EASE_OUT).start()
             }
         }
     }
