@@ -145,6 +145,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         requestMaxRefresh(window)
         prefs = Prefs(this)
+        Effects.configure(this, prefs.effects)
         if (!prefs.sp.contains("welcomeExisting")) {
             prefs.sp.edit { putBoolean("welcomeExisting", prefs.sp.contains("session")) }
         }
@@ -188,8 +189,17 @@ class MainActivity : Activity() {
         return super.dispatchTouchEvent(ev)
     }
 
+    private var stopMetrics: (() -> Unit)? = null
+    private fun updateEffects() {
+        glassBar.kick(300)
+        tabs.filter { it.isHome && it.web != null }.forEach { feedHome(it) }
+    }
+
     override fun onResume() {
         super.onResume()
+        Effects.configure(this, prefs.effects)
+        Effects.onChange = ::updateEffects
+        stopMetrics = Effects.observe(window)
         samplingActive = true
         scheduleSample(320)
         acceptRestoredTabs()
@@ -200,11 +210,14 @@ class MainActivity : Activity() {
         // settings may have changed
         swipe.isEnabled = prefs.pullToRefresh
         tabs.forEach { t -> t.web?.let { applySettings(it, t) } }
-        if (cur?.isHome == true) feedHome(cur!!)
+        updateEffects()
     }
 
     override fun onPause() {
         super.onPause()
+        Effects.onChange = null
+        stopMetrics?.invoke()
+        stopMetrics = null
         samplingActive = false
         main.removeCallbacks(sampleRunnable)
         sampleAt = 0L
@@ -773,10 +786,11 @@ class MainActivity : Activity() {
             val scheme = req.url.scheme?.lowercase() ?: return false
             if (scheme == "polaris") {
                 // internal links of our own home page; websites and their frames must not reach them
-                if (!req.isForMainFrame || view.url?.startsWith(Tab.HOME) != true) return true
-                if (req.url.host == "edit") { main.post { openEdit() }; return true }
-                val q = req.url.getQueryParameter("q") ?: ""
-                if (q.isNotBlank()) main.post { load(t, resolve(q)) }
+                if (!req.isForMainFrame || !req.hasGesture() || !isLocalHome(view.url) ||
+                    t.web !== view || cur !== t) return true
+                if (url == "polaris://edit") main.post {
+                    if (cur === t && t.web === view && isLocalHome(view.url)) openEdit()
+                }
                 return true
             }
             if (req.isForMainFrame && req.hasGesture() && !req.isRedirect && req.method == "GET" &&
@@ -882,10 +896,11 @@ class MainActivity : Activity() {
 
         override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? {
             if (req.url.host == "polaris.local") {
-                if (!t.url.startsWith(Tab.HOME)) return AdBlocker.empty() // the wallpaper is for the home page only
+                if (!isLocalHome(t.url) || t.incognito || req.isForMainFrame ||
+                    req.url.scheme != "https" || req.url.path != "/home-bg" || req.method != "GET") return AdBlocker.empty() // the wallpaper is for the home page only
                 val f = java.io.File(filesDir, "home_bg.jpg")
                 return if (f.exists()) WebResourceResponse("image/jpeg", null, java.io.FileInputStream(f)).apply {
-                    responseHeaders = mapOf("Access-Control-Allow-Origin" to "*", "Cache-Control" to "no-store")
+                    responseHeaders = mapOf("Cache-Control" to "no-store")
                 } else AdBlocker.empty()
             }
             if (!prefs.adblock || req.isForMainFrame) return null
