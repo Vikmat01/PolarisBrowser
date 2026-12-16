@@ -6,4 +6,5 @@
     <string name="dimmer">Уменьшить яркость</string>
     <string name="louder">Увеличить громкость</string>
     <string name="quieter">Уменьшить громкость</string>
+    <string name="perf_page">Тест Polaris · %1$d / 12\n\n%2$s\n\nНажмите для остановки</string>
 </resources>

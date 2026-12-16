@@ -215,6 +215,11 @@ class SettingsActivity : Activity() {
             }
         }
         section("О приложении") {
+            if (Performance.available(this@SettingsActivity)) {
+                item("Диагностика производительности", if (Performance.running != null) "Идёт запись" else "Запись, автотест и экспорт JSON") {
+                    Performance.menu(this@SettingsActivity)
+                }
+            }
             item("Страница проекта", "github.com/${Updater.REPO}") {
                 startActivity(Intent(this@SettingsActivity, MainActivity::class.java).setAction(Intent.ACTION_VIEW)
                     .setData("https://github.com/${Updater.REPO}".toUri()))
@@ -389,6 +394,10 @@ class SettingsActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == Performance.EXPORT) {
+            if (resultCode == RESULT_OK) data?.data?.let { Performance.export(this, it) }
+            return
+        }
         if (requestCode == 2350) {
             val file = data?.data ?: return
             if (resultCode != RESULT_OK || file.scheme != "content") return

@@ -589,6 +589,19 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
         }
     }
 
+    internal var metricEvent = PerfEvent.SHEET
+    internal var blockTestInput = false
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (!blockTestInput) return super.dispatchTouchEvent(ev)
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) (act as? MainActivity)?.autoRun?.cancel()
+        return true
+    }
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (!blockTestInput) return super.dispatchKeyEvent(event)
+        (act as? MainActivity)?.autoRun?.cancel()
+        return true
+    }
+
     private var coveredBar: GlassBar? = null
     private var stopMetrics: (() -> Unit)? = null
 
@@ -601,7 +614,7 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
 
     override fun onStart() {
         super.onStart()
-        stopMetrics = window?.let(Effects::observe)
+        stopMetrics = window?.let { Effects.observe(it, metricEvent) }
         coveredBar?.sheetVisibility(true)
         snap?.let { b ->
             val dv = act.window.decorView
@@ -729,6 +742,13 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
  * liquid glass); older versions fall back to system blur.
  */
 class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucent_NoTitleBar) {
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (act is MainActivity && act.autoRun != null) {
+            (act as? MainActivity)?.autoRun?.cancel()
+            return true
+        }
+        return super.dispatchTouchEvent(ev)
+    }
     private val pad = act.dp(10)
     var onSwipeDown: (() -> Unit)? = null
     var onMiniTap: (() -> Unit)? = null

@@ -85,6 +85,7 @@ class MainActivity : Activity() {
     internal lateinit var db: Db
     internal val split = SplitTabs(this)
     internal val tabLifecycle = TabLifecycle(this)
+    internal var autoRun: AutoRun? = null
     internal val tabs = mutableListOf<Tab>()
     internal var cur: Tab? = null
     internal val main = Handler(Looper.getMainLooper())
@@ -189,6 +190,7 @@ class MainActivity : Activity() {
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        autoRun?.let { it.cancel(); return true }
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) cur?.restoreUrl = null
         if (::glassBar.isInitialized) glassBar.kick(if (ev.actionMasked == MotionEvent.ACTION_UP) 900 else 400)
         return super.dispatchTouchEvent(ev)
@@ -216,9 +218,11 @@ class MainActivity : Activity() {
         swipe.isEnabled = prefs.pullToRefresh
         tabs.forEach { t -> t.web?.let { applySettings(it, t) } }
         updateEffects()
+        AutoRun.resume(this)
     }
 
     override fun onPause() {
+        autoRun?.cancel()
         super.onPause()
         Effects.onChange = null
         stopMetrics?.invoke()
@@ -271,6 +275,7 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        autoRun?.let { it.cancel(); return }
         when {
             videoFrame != null -> videoCallback?.onCustomViewHidden() ?: hideVideo()
             editPanel != null -> closeEdit()

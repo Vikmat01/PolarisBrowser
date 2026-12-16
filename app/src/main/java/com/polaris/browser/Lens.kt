@@ -153,6 +153,7 @@ class Backdrop(private val act: Activity, private val sheet: Boolean = false) {
     /** Copy [src] (window coordinates) asynchronously; listeners fire when ready. */
     fun capture(src: Rect, done: ((Boolean) -> Unit)? = null) {
         if (busy || src.isEmpty) { done?.invoke(false); return }
+        val started = Performance.mark()
         val w = (src.width() * scale).toInt().coerceAtLeast(1)
         val h = (src.height() * scale).toInt().coerceAtLeast(1)
         while (pool.isNotEmpty() && (pool.first().width != w || pool.first().height != h)) pool.removeFirst()
@@ -189,10 +190,11 @@ class Backdrop(private val act: Activity, private val sheet: Boolean = false) {
                         if (softShader == null || softSrc !== s) { softShader = linear(s); softSrc = s }
                     }
                     listeners.toList().forEach { it() }
+                    Performance.end(if (sheet) PerfEvent.SHEET_COPY else PerfEvent.BAR_COPY, started)
                     done?.invoke(true)
-                } else { pool.addLast(target); done?.invoke(false) }
+                } else { Performance.end(PerfEvent.COPY_FAILED, started); pool.addLast(target); done?.invoke(false) }
             }, Handler(Looper.getMainLooper()))
-        } catch (_: Exception) { busy = false; done?.invoke(false) }
+        } catch (_: Exception) { Performance.end(PerfEvent.COPY_FAILED, started); busy = false; done?.invoke(false) }
     }
 }
 

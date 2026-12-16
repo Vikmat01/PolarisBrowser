@@ -19,8 +19,9 @@ import androidx.core.widget.doAfterTextChanged
 
 // ───────────────────────── main menu ─────────────────────────
 
-fun MainActivity.showMenu() {
-    val t = cur ?: return
+fun MainActivity.showMenu(testTab: Tab? = null): GlassSheet? {
+    val started = Performance.mark()
+    val t = testTab ?: cur ?: return null
     val s = GlassSheet(this).fromBar(glassBar)
     val p = Palette.cur
 
@@ -135,16 +136,19 @@ fun MainActivity.showMenu() {
         sc.landscape = wide
         sc.requestLayout()
     }
-    s.show()
+    Performance.panel(s, PerfEvent.MENU, started, testTab != null)
+    return s
 }
 
 // ───────────────────────── tabs overview ─────────────────────────
 
-fun MainActivity.showTabs() {
-    captureCurrent()
+fun MainActivity.showTabs(testTabs: MutableList<Tab>? = null, selected: Tab? = null): GlassSheet {
+    val started = Performance.mark()
+    if (testTabs == null) captureCurrent()
+    val tabs = testTabs ?: this.tabs
     val s = GlassSheet(this, fullHeight = true).fromBar(glassBar)
     val p = Palette.cur
-    var showInc = cur?.incognito == true
+    var showInc = testTabs == null && cur?.incognito == true
     var animateCards = true
 
     val seg = hbox(this).apply {
@@ -324,6 +328,7 @@ fun MainActivity.showTabs() {
     }
 
     render = {
+        val gridStart = Performance.mark()
         listOf(bNormal to false, bInc to true).forEach { (b, inc) ->
             val sel = inc == showInc
             b.isSelected = sel
@@ -390,7 +395,7 @@ fun MainActivity.showTabs() {
                 cardIndex++
                 val row = hbox(this).apply { gravity = Gravity.TOP; clipChildren = false }
                 pair.forEachIndexed { i, tab ->
-                    val state = TabCardState(tab, tab === cur)
+                    val state = TabCardState(tab, tab === (selected ?: cur))
                     val old = previous.remove(state)
                     val card = if (old != null && old.isEnabled) {
                         (old.parent as? ViewGroup)?.removeView(old)
@@ -423,6 +428,7 @@ fun MainActivity.showTabs() {
                 }
             }
         }
+        Performance.end(PerfEvent.GRID, gridStart)
     }
 
     search.doAfterTextChanged {
@@ -491,7 +497,8 @@ fun MainActivity.showTabs() {
             s.content.addView(bottom, lp(MATCH, WRAP))
         }
     }
-    s.show()
+    Performance.panel(s, PerfEvent.TABS, started, testTabs != null)
+    return s
 }
 
 // ───────────────────────── library: bookmarks / history / downloads ─────────────────────────
