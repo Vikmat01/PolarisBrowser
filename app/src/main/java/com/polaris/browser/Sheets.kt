@@ -139,10 +139,31 @@ fun MainActivity.showTabs() {
         setPadding(dp(3), dp(3), dp(3), dp(3))
     }
     val grid = vbox(this)
-    val scroll = ScrollView(this).apply { addView(grid); isVerticalScrollBarEnabled = false }
+    val scroll = TabScroll(this).apply { addView(grid); isVerticalScrollBarEnabled = false }
 
     lateinit var render: () -> Unit
     val collapsed = mutableSetOf<TabSection>()
+    fun View.dropTarget(target: Tab) {
+        val normal = foreground
+        setOnDragListener { v, event ->
+            val source = event.localState as? Tab ?: return@setOnDragListener false
+            when (event.action) {
+                android.view.DragEvent.ACTION_DRAG_STARTED ->
+                    return@setOnDragListener source !== target && source.incognito == target.incognito
+                android.view.DragEvent.ACTION_DRAG_ENTERED ->
+                    v.foreground = rounded(v.context, (p.accent and 0xffffff) or 0x44000000, 16f)
+                android.view.DragEvent.ACTION_DRAG_EXITED, android.view.DragEvent.ACTION_DRAG_ENDED ->
+                    v.foreground = normal
+                android.view.DragEvent.ACTION_DROP -> {
+                    if (!tabs.moveCard(source, target)) return@setOnDragListener false
+                    collapsed.remove(target.section())
+                    animateCards = false
+                    grid.post { render() }
+                }
+            }
+            true
+        }
+    }
     val tools = hbox(this)
     val search = EditText(this).apply {
         hint = "Поиск вкладок"
@@ -224,6 +245,7 @@ fun MainActivity.showTabs() {
                     chooseGroup(list.first(), { collapsed.clear(); render() }, edit = true)
                     true
                 }
+                header.dropTarget(list.first())
                 grid.addView(header, lp(MATCH, dp(40)))
                 if (query.isEmpty() && section in collapsed) continue
             }
@@ -243,25 +265,10 @@ fun MainActivity.showTabs() {
                         elevation = dp(3).toFloat()
                         setOnClickListener { s.dismiss(); selectTab(tab) }
                         setOnLongClickListener {
-                            tabActions(tab, s) {
-                                if (tabs.none { it.incognito == showInc }) showInc = false
-                                collapsed.clear()
-                                render()
-                            }
-                            true
+                            startDragAndDrop(android.content.ClipData.newPlainText("", ""),
+                                TabShadow(this), tab, 0)
                         }
-                        setOnDragListener { _, event ->
-                            val from = event.localState as? Tab
-                            when (event.action) {
-                                android.view.DragEvent.ACTION_DRAG_STARTED -> from != null &&
-                                    from.incognito == tab.incognito && from.section() == tab.section()
-                                android.view.DragEvent.ACTION_DROP -> {
-                                    if (from != null && tabs.moveCard(from, tab)) post { render() }
-                                    true
-                                }
-                                else -> true
-                            }
-                        }
+                        dropTarget(tab)
                     }
                     val col = vbox(this)
                     val head = hbox(this).apply { setPadding(dp(10), dp(8), dp(4), dp(4)) }
@@ -271,12 +278,14 @@ fun MainActivity.showTabs() {
                     }, lp(dp(16), dp(16)).apply { marginEnd = dp(6) })
                     head.addView(label(this, tab.displayTitle, 12.5f, p.text, true).apply {
                         maxLines = 1
-                        setOnClickListener { s.dismiss(); selectTab(tab) }
-                        setOnLongClickListener {
-                            card.startDragAndDrop(android.content.ClipData.newPlainText("", ""),
-                                View.DragShadowBuilder(card), tab, 0)
-                        }
                     }, lp(0, WRAP, 1f))
+                    head.addView(iconButton(this, Ic.MORE, 32, 18, p.text) {
+                        tabActions(tab, s) {
+                            if (tabs.none { it.incognito == showInc }) showInc = false
+                            collapsed.clear()
+                            render()
+                        }
+                    }.apply { contentDescription = "Действия с вкладкой" })
                     head.addView(iconButton(this, Ic.CLOSE, 30, 16, p.dim) {
                         val c = card
                         c.isEnabled = false
@@ -312,7 +321,6 @@ fun MainActivity.showTabs() {
                     col.addView(thumb, lp(MATCH, 0, 1f))
                     card.addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
                     row.addView(card, lp(cardW, cardH).apply { if (i == 0) marginEnd = dp(12) })
-                    card.pressable(0.95f)
                     if (animateCards) card.animateIn(grid.childCount * 2 + i, 24f)
                 }
                 grid.addView(row, lp(MATCH, WRAP).apply { bottomMargin = dp(12) })

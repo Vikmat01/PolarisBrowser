@@ -16,9 +16,14 @@ internal fun Tab.expired(days: Int, now: Long, active: Boolean): Boolean =
         now - lastActive >= days * 86_400_000L
 
 internal fun MutableList<Tab>.moveCard(from: Tab, to: Tab): Boolean {
-    if (from === to || from.incognito != to.incognito || from.section() != to.section()) return false
+    if (from === to || from.incognito != to.incognito || (to.incognito && to.pinned)) return false
     val index = indexOf(to)
     if (index < 0 || !remove(from)) return false
+    from.pinned = to.pinned
+    if (!to.pinned) {
+        from.group = to.group
+        from.groupColor = if (to.group.isEmpty()) 0 else to.groupColor
+    }
     add(index, from)
     return true
 }

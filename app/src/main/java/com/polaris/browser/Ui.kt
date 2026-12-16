@@ -268,6 +268,7 @@ class LiquidFrame(ctx: Context, private val jelly: Boolean = false) : FrameLayou
         set(v) { field?.callback = null; field = v; v?.callback = this; setWillNotDraw(v == null && background == null); invalidate() }
     var islands = false
     var showShape = true
+    var capsuleAlpha = 1f
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         if (islands && childCount == 3) {
@@ -295,13 +296,21 @@ class LiquidFrame(ctx: Context, private val jelly: Boolean = false) : FrameLayou
     }
 
     override fun draw(c: Canvas) {
-        if (showShape) shape?.let { it.bounds = shapeBounds(); it.draw(c) }
+        if (showShape) shape?.let {
+            val r = shapeBounds()
+            it.bounds = r
+            val fade = islands && capsuleAlpha < 1f
+            if (fade) c.saveLayerAlpha(r.left.toFloat(), r.top.toFloat(), r.right.toFloat(),
+                r.bottom.toFloat(), (255 * capsuleAlpha).toInt())
+            it.draw(c)
+            if (fade) c.restore()
+        }
         super.draw(c)
     }
 
     override fun dispatchDraw(c: Canvas) {
         val sh = shape
-        if (sh == null || (shapeW >= width && shapeH >= height && shapeX == 0f)) { super.dispatchDraw(c); return }
+        if (islands || sh == null || (shapeW >= width && shapeH >= height && shapeX == 0f)) { super.dispatchDraw(c); return }
         val r = shapeBounds(); shapeF.set(r)
         val rad = r.height() / 2f
         clip.reset(); clip.addRoundRect(shapeF, rad, rad, Path.Direction.CW)
@@ -952,8 +961,8 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
             (content.layoutParams as FrameLayout.LayoutParams).height = fullH
             content.requestLayout()
         }
-        morph(if (m) 1f else 0f, dock, if (m) 380 else 440,
-            if (m) PathInterpolator(0.3f, 0f, 0.2f, 1f) else OvershootInterpolator(1.1f))
+        morph(if (m) 1f else 0f, dock, if (content.islands) 230 else if (m) 380 else 440,
+            if (m || content.islands) PathInterpolator(0.3f, 0f, 0.2f, 1f) else OvershootInterpolator(1.1f))
     }
 
     private fun miniH() = act.dp(40).toFloat()
@@ -978,9 +987,13 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
             interpolator = interp
             addUpdateListener {
                 val p = it.animatedValue as Float
-                content.shapeW = sw + (tw - sw) * p
-                content.shapeH = (sh + (th - sh) * p).coerceAtLeast(1f)
-                content.shapeX = sx + (tx - sx) * p
+                // Separate landscape controls never fit inside a shrinking clip.
+                // Keep the pill at its final bounds through reversals, except when docking.
+                val progress = if (!content.islands || (f0 == 1f && toMini == 1f)) p
+                    else if (toMini == 1f) 1f else 0f
+                content.shapeW = sw + (tw - sw) * progress
+                content.shapeH = (sh + (th - sh) * progress).coerceAtLeast(1f)
+                content.shapeX = sx + (tx - sx) * progress
                 miniF = f0 + (toMini - f0) * p.coerceIn(0f, 1f)
                 dockF = d0 + (d1 - d0) * p.coerceIn(0f, 1f)
                 content.invalidate()
@@ -1001,10 +1014,11 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
 
     private fun styleStep() {
         // buttons only while the capsule is still/again wide enough to hold them
-        content.showShape = !content.islands || miniF > 0.45f
-        val rowA = ((0.5f - miniF) / 0.4f).coerceIn(0f, 1f)
+        content.capsuleAlpha = ((miniF - 0.35f) / 0.65f).coerceIn(0f, 1f)
+        content.showShape = !content.islands || content.capsuleAlpha > 0f
+        val rowA = if (content.islands) (1f - miniF / 0.65f).coerceIn(0f, 1f) else ((0.5f - miniF) / 0.4f).coerceIn(0f, 1f)
         for (i in 0 until content.childCount) content.getChildAt(i).alpha = rowA
-        val m = ((miniF - 0.45f) / 0.55f).coerceIn(0f, 1f)
+        val m = if (content.islands) content.capsuleAlpha else ((miniF - 0.45f) / 0.55f).coerceIn(0f, 1f)
         miniLabel.alpha = m * (1f - dockF).let { (it - 0.3f).coerceAtLeast(0f) / 0.7f }
         ring.alpha = m * ((dockF - 0.5f) / 0.5f).coerceIn(0f, 1f) * 0.85f
         placeLabel()
