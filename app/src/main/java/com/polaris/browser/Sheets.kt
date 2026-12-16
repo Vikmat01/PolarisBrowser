@@ -130,7 +130,7 @@ fun MainActivity.showMenu() {
 
 fun MainActivity.showTabs() {
     captureCurrent()
-    val s = GlassSheet(this, fullHeight = true)
+    val s = GlassSheet(this, fullHeight = true).fromBar(glassBar)
     val p = Palette.cur
     var showInc = cur?.incognito == true
     var animateCards = true

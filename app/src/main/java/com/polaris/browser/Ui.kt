@@ -446,7 +446,7 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
     fun adaptive(menu: Boolean, layout: (Boolean) -> Unit) {
         var wide = act.resources.configuration.run { screenWidthDp >= 480 && screenWidthDp > screenHeightDp }
         fun arrange(width: Int, rotated: Boolean) {
-            if (menu) {
+            if (menu || (rotated && barRect != null)) {
                 val params = card.layoutParams as FrameLayout.LayoutParams
                 if (wide || rotated) {
                     morph?.cancel()
@@ -461,9 +461,11 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
                         translationY = 0f
                     }
                     card.background?.setBounds(0, 0, card.width, card.height)
-                    params.setMargins(act.dp(8), act.dp(8), act.dp(8), act.dp(8))
+                    params.leftMargin = act.dp(8)
+                    params.rightMargin = act.dp(8)
+                    card.clipBounds = null
                     params.gravity = Gravity.BOTTOM or Gravity.RIGHT
-                    params.width = if (wide) minOf(act.dp(400), width - act.dp(16)) else MATCH
+                    params.width = if (menu && wide) minOf(act.dp(400), width - act.dp(16)) else MATCH
                     card.layoutParams = params
                 }
             }
@@ -502,6 +504,8 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
         val bh = barRect?.height() ?: h
         val top = (h - bh) * (1f - f)
         card.background?.setBounds(0, top.toInt(), w, h)
+        // Keep tab thumbnails inside the growing surface even without outline clipping.
+        if (fullHeight) card.clipBounds = if (f >= 1f) null else Rect(0, top.toInt(), w, h)
         card.invalidateOutline(); card.invalidate()
         // cross-fade with the capsule at the small end so the hand-off is seamless
         card.alpha = (f / 0.3f).coerceIn(0f, 1f)
@@ -588,7 +592,7 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
             bar?.fadeContent(false)
             morph = ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = 520
-                interpolator = OvershootInterpolator(0.9f)
+                interpolator = if (fullHeight) PathInterpolator(0.2f, 0f, 0f, 1f) else OvershootInterpolator(0.9f)
                 addUpdateListener { morphStep(it.animatedValue as Float) }
                 start()
             }
