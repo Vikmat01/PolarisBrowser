@@ -14,6 +14,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.*
 import androidx.core.widget.doAfterTextChanged
+import androidx.core.view.doOnLayout
 
 // ───────────────────────── main menu ─────────────────────────
 
@@ -143,6 +144,7 @@ fun MainActivity.showTabs() {
 
     lateinit var render: () -> Unit
     val collapsed = mutableSetOf<TabSection>()
+    var unfoldAfterDrop: TabSection? = null
     fun View.dropTarget(target: Tab) {
         val normal = foreground
         setOnDragListener { v, event ->
@@ -156,9 +158,17 @@ fun MainActivity.showTabs() {
                     v.foreground = normal
                 android.view.DragEvent.ACTION_DROP -> {
                     if (!tabs.moveCard(source, target)) return@setOnDragListener false
-                    collapsed.remove(target.section())
                     animateCards = false
-                    grid.post { render() }
+                    val card = grid.findViewWithTag<View>(source)
+                    if (card != null && target.section() in collapsed && v.parent === grid) {
+                        v.absorbCard(card, event.x, event.y) {
+                            if (collapsed.remove(target.section())) unfoldAfterDrop = target.section()
+                            render()
+                        }
+                    } else {
+                        collapsed.remove(target.section())
+                        grid.post { render() }
+                    }
                 }
             }
             true
@@ -220,7 +230,14 @@ fun MainActivity.showTabs() {
         }
         val cardW = ((scroll.width - dp(12)) / 2).coerceAtLeast(1)
         val cardH = if (wide) scroll.height.coerceAtLeast(dp(128)) else (cardW * 1.35f).toInt()
+        val reveal = unfoldAfterDrop
+        unfoldAfterDrop = null
+        var cardIndex = 0
         for ((section, list) in sections) {
+            val opening = query.isEmpty() && reveal == section
+            val folded = opening || (query.isEmpty() && section in collapsed)
+            val stack = TabStack(this, folded)
+            var chevron: ImageView? = null
             if (section.pinned || section.group.isNotEmpty() || sections.size > 1) {
                 val name = if (section.pinned) "Закреплённые" else section.group.ifEmpty { "Без группы" }
                 val header = hbox(this).apply { setPadding(dp(14), 0, dp(14), 0) }
@@ -234,11 +251,14 @@ fun MainActivity.showTabs() {
                 }
                 header.addView(label(this, "$name · ${list.size}", 14f, p.text, true), lp(0, WRAP, 1f))
                 if (query.isEmpty()) {
-                    val arrow = if (section in collapsed) Ic.DOWN else Ic.UP
-                    header.addView(ImageView(this).apply { setImageDrawable(icon(this@showTabs, arrow, p.dim)) }, lp(dp(18), dp(18)))
+                    chevron = ImageView(this).apply {
+                        setImageDrawable(icon(this@showTabs, Ic.UP, p.dim))
+                        rotation = if (folded) 180f else 0f
+                    }
+                    header.addView(chevron, lp(dp(18), dp(18)))
                     header.setOnClickListener {
                         if (!collapsed.add(section)) collapsed.remove(section)
-                        render()
+                        stack.move(section in collapsed, chevron)
                     }
                 }
                 if (section.group.isNotEmpty()) header.setOnLongClickListener {
@@ -247,12 +267,14 @@ fun MainActivity.showTabs() {
                 }
                 header.dropTarget(list.first())
                 grid.addView(header, lp(MATCH, dp(40)).apply { bottomMargin = dp(6) })
-                if (query.isEmpty() && section in collapsed) continue
             }
+            grid.addView(stack, lp(MATCH, WRAP))
             list.chunked(2).forEach { pair ->
+                cardIndex++
                 val row = hbox(this).apply { gravity = Gravity.TOP }
                 pair.forEachIndexed { i, tab ->
                     val card = FrameLayout(this).apply {
+                        tag = tab
                         val active = tab === cur
                         background = glass(this@showTabs, 20f, p, strong = true)
                         if (active) foreground = android.graphics.drawable.GradientDrawable().apply {
@@ -321,9 +343,19 @@ fun MainActivity.showTabs() {
                     col.addView(thumb, lp(MATCH, 0, 1f))
                     card.addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
                     row.addView(card, lp(cardW, cardH).apply { if (i == 0) marginEnd = dp(12) })
-                    if (animateCards) card.animateIn(grid.childCount * 2 + i, 24f)
+                    if (animateCards && !folded) card.animateIn(cardIndex * 2 + i, 24f)
                 }
-                grid.addView(row, lp(MATCH, WRAP).apply { bottomMargin = dp(if (pair.last() === list.last()) 6 else 12) })
+                stack.addView(row, lp(MATCH, WRAP).apply { bottomMargin = dp(if (pair.last() === list.last()) 6 else 12) })
+            }
+            if (opening) {
+                stack.move(false, chevron)
+                stack.doOnLayout {
+                    // Moving the last card out of an earlier group shifts the destination.
+                    val top = stack.top - dp(46)
+                    if (top < scroll.scrollY || stack.top + dp(48) > scroll.scrollY + scroll.height) {
+                        scroll.scrollTo(0, top.coerceAtLeast(0))
+                    }
+                }
             }
         }
     }
