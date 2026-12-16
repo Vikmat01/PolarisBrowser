@@ -24,6 +24,7 @@ internal class TabStack(context: Context, closed: Boolean) : LinearLayout(contex
 
     init {
         orientation = VERTICAL
+        clipChildren = closed
         if (closed) visibility = GONE
     }
 
@@ -42,6 +43,7 @@ internal class TabStack(context: Context, closed: Boolean) : LinearLayout(contex
             interpolator = PathInterpolator(.25f, .78f, .23f, 1f)
             addUpdateListener {
                 fold = it.animatedValue as Float
+                clipChildren = fold > 0f
                 arrow?.rotation = fold * 180f
                 val left = stackPose(fold, false)
                 val right = stackPose(fold, true)

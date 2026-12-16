@@ -139,7 +139,7 @@ fun MainActivity.showTabs() {
         background = rounded(this@showTabs, p.field, 18f)
         setPadding(dp(3), dp(3), dp(3), dp(3))
     }
-    val grid = vbox(this)
+    val grid = vbox(this).apply { clipChildren = false }
     val scroll = TabScroll(this).apply { addView(grid); isVerticalScrollBarEnabled = false }
 
     lateinit var render: () -> Unit
@@ -167,7 +167,14 @@ fun MainActivity.showTabs() {
                         }
                     } else {
                         collapsed.remove(target.section())
-                        grid.post { render() }
+                        // Capture coordinates before Android ends the drag and releases the shadow.
+                        val motion = TabReflow(grid, source, v, event.x, event.y)
+                        grid.post {
+                            if (v.isAttachedToWindow) {
+                                render()
+                                motion.play(grid)
+                            }
+                        }
                     }
                 }
             }
@@ -265,13 +272,14 @@ fun MainActivity.showTabs() {
                     chooseGroup(list.first(), { collapsed.clear(); render() }, edit = true)
                     true
                 }
+                header.tag = section
                 header.dropTarget(list.first())
                 grid.addView(header, lp(MATCH, dp(40)).apply { bottomMargin = dp(6) })
             }
             grid.addView(stack, lp(MATCH, WRAP))
             list.chunked(2).forEach { pair ->
                 cardIndex++
-                val row = hbox(this).apply { gravity = Gravity.TOP }
+                val row = hbox(this).apply { gravity = Gravity.TOP; clipChildren = false }
                 pair.forEachIndexed { i, tab ->
                     val card = FrameLayout(this).apply {
                         tag = tab

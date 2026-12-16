@@ -17,8 +17,8 @@ android {
         applicationId = "com.polaris.browser"
         minSdk = 29
         targetSdk = 35
-        versionCode = 50
-        versionName = "2.32-debug.4"
+        versionCode = 51
+        versionName = "2.32-debug.5"
     }
 
     signingConfigs {
