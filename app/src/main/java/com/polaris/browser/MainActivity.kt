@@ -190,6 +190,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        acceptRestoredTabs()
         if (::glassBar.isInitialized) { glassBar.setIdleRefresh(true); glassBar.kick(800) }
         split.other?.web?.onResume()
         cur?.web?.onResume()
