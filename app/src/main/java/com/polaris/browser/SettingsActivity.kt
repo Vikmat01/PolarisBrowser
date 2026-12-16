@@ -100,20 +100,54 @@ class SettingsActivity : Activity() {
 
         val updated = if (prefs.listsUpdated == 0L) "ещё не загружены" else
             DateUtils.getRelativeTimeSpanString(prefs.listsUpdated, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
-        section("Блокировка рекламы") {
-            toggle("Блокировать рекламу и трекеры", "Всего заблокировано: ${prefs.blockedTotal}", prefs.adblock) { prefs.adblock = it }
+        val protectionIndex = list.childCount
+        section("Защита сайтов") {
+            toggle("Блокировать рекламу и трекеры", null, prefs.adblock) { prefs.adblock = it }
+            item("Уровень защиты", protectionModes.first { it.first == prefs.mode }.second) { chooseProtection() }
+            if (prefs.mode == "custom") {
+                toggle("EasyPrivacy", "Известные домены трекеров", prefs.usePrivacy) {
+                    prefs.sp.edit { putBoolean("easyPrivacy", it) }
+                    render()
+                }
+                if (prefs.usePrivacy) toggle("Трекеры самого сайта", "Может нарушить работу некоторых страниц", prefs.firstPartyPrivacy) {
+                    prefs.sp.edit { putBoolean("ownTrackers", it) }
+                }
+                toggle("Очищать ссылки", "Удалять utm_*, fbclid и другие метки", prefs.sp.getBoolean("cleanLinks", true)) {
+                    prefs.sp.edit { putBoolean("cleanLinks", it) }
+                }
+                toggle("Применять свои списки", null, prefs.useCustom) { prefs.sp.edit { putBoolean("useCustom", it) } }
+            }
+            item("Свои списки фильтров", "Локальных правил · ${AdBlocker.customCount}") { manageFilters() }
             toggle("Скрывать рекламные блоки", "Убирает пустые места от рекламы", prefs.cosmetic) { prefs.cosmetic = it }
             toggle("Блокировать всплывающие окна", null, prefs.blockPopups) { prefs.blockPopups = it }
-            item("Обновить фильтры", "EasyList + RuAdList · ${AdBlocker.ruleCount} правил · $updated") {
+            item("Статистика", "Всего блокировок · ${prefs.blockedTotal}") { showTotals(prefs) }
+            item("Обновить фильтры", "Реклама · ${AdBlocker.ruleCount} · EasyPrivacy · ${AdBlocker.privacyCount} · $updated") {
+                if (AdBlocker.updating) { toast(this@SettingsActivity, "Обновление уже идёт"); return@item }
                 toast(this@SettingsActivity, "Обновляю фильтры…")
-                AdBlocker.update(this@SettingsActivity, prefs) { ok ->
-                    runOnUiThread { toast(this@SettingsActivity, if (ok) "Фильтры обновлены" else "Не удалось загрузить фильтры"); render() }
+                AdBlocker.update(applicationContext, prefs) { ok ->
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        toast(this@SettingsActivity, if (ok) "Фильтры обновлены" else "Не все списки обновлены")
+                        render()
+                    }
                 }
             }
-            val allowed = prefs.sp.getStringSet("allowSites", emptySet())!!
-            if (allowed.isNotEmpty()) item("Сайты-исключения", allowed.sorted().joinToString(", ")) {
-                prefs.sp.edit().remove("allowSites").apply(); toast(this@SettingsActivity, "Исключения сброшены"); render()
+            val allowed = prefs.exceptions()
+            if (allowed.isNotEmpty()) item("Сайты-исключения", "Сайтов · ${allowed.size}") {
+                val sheet = GlassSheet(this@SettingsActivity).title("Включить защиту для сайта")
+                allowed.sorted().forEach { host ->
+                    sheet.row(Ic.SHIELD, host) {
+                        prefs.sp.edit { putStringSet("allowSites", prefs.exceptions() - host) }
+                        sheet.dismiss()
+                        render()
+                    }
+                }
+                sheet.showScrollable()
             }
+        }
+        if (intent.getBooleanExtra("protection", false)) {
+            intent.removeExtra("protection")
+            list.post { (list.parent as? ScrollView)?.scrollTo(0, list.getChildAt(protectionIndex).top) }
         }
 
         section("Конфиденциальность") {
@@ -176,6 +210,53 @@ class SettingsActivity : Activity() {
             }
             item("Движок", "${WebView.getCurrentWebViewPackage()?.let { "${it.packageName.substringAfterLast('.')} ${it.versionName}" } ?: "WebView"}") {}
         }
+    }
+
+    private fun chooseProtection() {
+        val sheet = GlassSheet(this).title("Уровень защиты")
+        val info = listOf("Реклама и сторонние трекеры", "Также трекеры сайта и очистка ссылок", "Выберите фильтры и очистку ссылок")
+        protectionModes.forEachIndexed { index, (id, name) ->
+            sheet.row(if (id == prefs.mode) Ic.CHECK else Ic.SHIELD, name, info[index]) {
+                prefs.mode = id
+                sheet.dismiss()
+                render()
+            }
+        }
+        sheet.showScrollable()
+    }
+
+    private fun manageFilters() {
+        val sheet = GlassSheet(this).title("Свои списки фильтров")
+        sheet.content.addView(label(this, "Поддерживаются домены, hosts и правила вида ||example.org^. До 10 файлов и 50 000 правил. Импорт заменяет одноимённый список и включает индивидуальный режим.",
+            14f, p.dim).apply { maxLines = 6 })
+        sheet.row(Ic.FOLDER, "Импортировать файл") {
+            sheet.dismiss()
+            try {
+                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                }, 2350)
+            } catch (_: Exception) { toast(this, "Не удалось открыть выбор файла") }
+        }
+        AdBlocker.localLists.forEach { (name, count) ->
+            sheet.row(Ic.CLOSE, name, "$count · Удалить список") {
+                sheet.dismiss()
+                val confirm = GlassSheet(this).title("Удалить список?")
+                confirm.row(Ic.CLOSE, "Удалить", name) {
+                    confirm.dismiss()
+                    kotlin.concurrent.thread {
+                        val ok = runCatching { AdBlocker.removeCustom(applicationContext, name) }.isSuccess
+                        runOnUiThread {
+                            if (!ok) toast(this, "Не удалось удалить список")
+                            if (!isDestroyed) render()
+                        }
+                    }
+                }
+                confirm.row(null, "Отмена") { confirm.dismiss() }
+                confirm.show()
+            }
+        }
+        sheet.showScrollable()
     }
 
     private fun setStableOnly(stable: Boolean) {
@@ -293,6 +374,34 @@ class SettingsActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 2350) {
+            val file = data?.data ?: return
+            if (resultCode != RESULT_OK || file.scheme != "content") return
+            kotlin.concurrent.thread {
+                val count = runCatching {
+                    val column = android.provider.OpenableColumns.DISPLAY_NAME
+                    val name = contentResolver.query(file, arrayOf(column), null, null, null)?.use {
+                        if (it.moveToFirst()) it.getString(0) else null
+                    } ?: "Фильтры"
+                    requireNotNull(contentResolver.openInputStream(file)).use { AdBlocker.importCustom(applicationContext, it, name) }
+                }.getOrNull()
+                if (count != null) prefs.sp.edit {
+                    if (prefs.mode != "custom") {
+                        putBoolean("cleanLinks", prefs.mode == "strict")
+                        putBoolean("ownTrackers", prefs.mode == "strict")
+                        putBoolean("easyPrivacy", true)
+                    }
+                    putString("protectionMode", "custom")
+                    putBoolean("useCustom", true)
+                }
+                runOnUiThread {
+                    if (isDestroyed || isFinishing) return@runOnUiThread
+                    toast(this, if (count == null) "Не удалось импортировать правила" else "Загружено правил: $count")
+                    render()
+                }
+            }
+            return
+        }
         if (backup.result(requestCode, resultCode, data?.data)) return
         if (requestCode != 7 || resultCode != RESULT_OK) return
         val uri = data?.data ?: return

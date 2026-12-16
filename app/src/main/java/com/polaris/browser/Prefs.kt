@@ -109,3 +109,20 @@ class Prefs(ctx: Context) {
         val ENGINES = listOf("google" to "Google", "ddg" to "DuckDuckGo", "brave" to "Brave Search", "bing" to "Bing", "startpage" to "Startpage")
     }
 }
+
+internal val protectionModes = listOf("standard" to "Стандартная", "strict" to "Усиленная", "custom" to "Индивидуальная")
+internal var Prefs.mode: String
+    get() = sp.getString("protectionMode", "standard") ?: "standard"
+    set(value) = sp.edit { putString("protectionMode", value) }
+internal val Prefs.usePrivacy get() = mode != "custom" || sp.getBoolean("easyPrivacy", true)
+internal val Prefs.firstPartyPrivacy get() = mode == "strict" || mode == "custom" && sp.getBoolean("ownTrackers", false)
+internal val Prefs.useCustom get() = mode == "custom" && sp.getBoolean("useCustom", true)
+internal val Prefs.cleanLinks get() = adblock && (mode == "strict" || mode == "custom" && sp.getBoolean("cleanLinks", true))
+internal fun Prefs.exceptions(): Set<String> = sp.getStringSet("allowSites", emptySet()).orEmpty()
+internal fun Prefs.toggleException(host: String) {
+    val set = exceptions().toMutableSet()
+    val key = host.lowercase().trimEnd('.')
+    val matched = matchingSite(key, set)
+    if (matched == null) set.add(key) else set.remove(matched)
+    sp.edit { putStringSet("allowSites", set) }
+}

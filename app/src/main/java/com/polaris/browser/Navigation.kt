@@ -29,7 +29,7 @@ internal fun MainActivity.load(t: Tab, url: String) {
     val w = t.web
     if (w == null) { t.pendingUrl = url; t.url = url; return }
     if (url.isEmpty()) { loadHome(t); return }
-    val u = upgrade(t, url)
+    val u = upgrade(t, cleanNavigation(t, url))
     t.url = u
     w.loadUrl(u, privacyHeaders())
     updateChrome()
@@ -85,4 +85,11 @@ internal fun MainActivity.feedHome(t: Tab) {
         o.put("bg", "https://polaris.local/home-bg?v=${prefs.homeBgVer}")
     t.thumb = null // home look may have changed; recapture when leaving the tab
     t.web?.evaluateJavascript("window.setData&&setData($o)", null)
+}
+
+internal fun MainActivity.cleanNavigation(t: Tab, url: String): String {
+    if (!prefs.cleanLinks || '?' !in url || !isWebUrl(url)) return url
+    val uri = Uri.parse(url)
+    if (siteAllowed(t, uri.host) || UserScripts.isScriptUrl(uri.path)) return url
+    return CleanLink.clean(url)
 }
