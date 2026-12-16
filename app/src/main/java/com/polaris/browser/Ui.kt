@@ -940,6 +940,10 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
     val isMini get() = mini
 
     fun setMiniText(text: String, color: Int) {
+        val inset = if (content.islands && content.width > 0)
+            (content.width - content.getChildAt(1).width) / 2 else 0
+        val padding = act.dp(14) + inset
+        if (miniLabel.paddingLeft != padding) miniLabel.setPadding(padding, 0, padding, 0)
         miniLabel.text = text; miniLabel.setTextColor(color)
         (ring.background as? GradientDrawable)?.setStroke(act.dp(2), color)
     }
@@ -961,8 +965,9 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
             (content.layoutParams as FrameLayout.LayoutParams).height = fullH
             content.requestLayout()
         }
-        morph(if (m) 1f else 0f, dock, if (content.islands) 230 else if (m) 380 else 440,
-            if (m || content.islands) PathInterpolator(0.3f, 0f, 0.2f, 1f) else OvershootInterpolator(1.1f))
+        morph(if (m) 1f else 0f, dock, if (m) 380 else 440,
+            if (content.islands) android.animation.TimeInterpolator { smoothStep(it) }
+            else if (m) PathInterpolator(0.3f, 0f, 0.2f, 1f) else OvershootInterpolator(1.1f))
     }
 
     private fun miniH() = act.dp(40).toFloat()
@@ -977,8 +982,9 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
         miniAnim?.cancel()
         kick(900)
         val fw = (fullW - pad * 2).toFloat()
-        val sw = minOf(content.shapeW, fw); val sh = minOf(content.shapeH, fullH.toFloat()); val sx = content.shapeX
-        val tw = if (toMini == 0f) fw else if (toDock != 0) miniH() else pillW()
+        val expanded = if (content.islands) content.getChildAt(1).width.toFloat() else fw
+        val sw = minOf(content.shapeW, expanded); val sh = minOf(content.shapeH, fullH.toFloat()); val sx = content.shapeX
+        val tw = if (toMini == 0f) expanded else if (toDock != 0) miniH() else minOf(pillW(), expanded)
         val th = if (toMini == 0f) fullH.toFloat() else miniH()
         val tx = if (toMini == 0f) 0f else toDock * edgeX()
         val f0 = miniF; val d0 = dockF; val d1 = if (toDock != 0) 1f else 0f
@@ -987,13 +993,9 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
             interpolator = interp
             addUpdateListener {
                 val p = it.animatedValue as Float
-                // Separate landscape controls never fit inside a shrinking clip.
-                // Keep the pill at its final bounds through reversals, except when docking.
-                val progress = if (!content.islands || (f0 == 1f && toMini == 1f)) p
-                    else if (toMini == 1f) 1f else 0f
-                content.shapeW = sw + (tw - sw) * progress
-                content.shapeH = (sh + (th - sh) * progress).coerceAtLeast(1f)
-                content.shapeX = sx + (tx - sx) * progress
+                content.shapeW = sw + (tw - sw) * p
+                content.shapeH = (sh + (th - sh) * p).coerceAtLeast(1f)
+                content.shapeX = sx + (tx - sx) * p
                 miniF = f0 + (toMini - f0) * p.coerceIn(0f, 1f)
                 dockF = d0 + (d1 - d0) * p.coerceIn(0f, 1f)
                 content.invalidate()
@@ -1013,12 +1015,29 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
     }
 
     private fun styleStep() {
-        // buttons only while the capsule is still/again wide enough to hold them
-        content.capsuleAlpha = ((miniF - 0.35f) / 0.65f).coerceIn(0f, 1f)
-        content.showShape = !content.islands || content.capsuleAlpha > 0f
-        val rowA = if (content.islands) (1f - miniF / 0.65f).coerceIn(0f, 1f) else ((0.5f - miniF) / 0.4f).coerceIn(0f, 1f)
-        for (i in 0 until content.childCount) content.getChildAt(i).alpha = rowA
-        val m = if (content.islands) content.capsuleAlpha else ((miniF - 0.45f) / 0.55f).coerceIn(0f, 1f)
+        if (content.islands) {
+            val side = smoothStep(miniF / 0.86f)
+            val address = content.getChildAt(1)
+            val travel = islandTravel(content.width, address.width.toFloat(),
+                content.getChildAt(2).width, act.dp(6)) * side
+            for (i in 0..2 step 2) {
+                val button = content.getChildAt(i)
+                button.translationX = if (button.left < content.width / 2) travel else -travel
+                button.scaleX = 1f - 0.42f * side
+                button.scaleY = button.scaleX
+                button.alpha = 1f - smoothStep(side)
+            }
+            // Hand the glass surface over early, before the two text layers can overlap.
+            content.capsuleAlpha = smoothStep(miniF / 0.32f)
+            address.alpha = 1f - content.capsuleAlpha
+            content.showShape = miniF > 0f
+        } else {
+            content.showShape = true
+            val rowAlpha = ((0.5f - miniF) / 0.4f).coerceIn(0f, 1f)
+            for (i in 0 until content.childCount) content.getChildAt(i).alpha = rowAlpha
+        }
+        val m = if (content.islands) smoothStep((miniF - 0.28f) / 0.42f)
+            else ((miniF - 0.45f) / 0.55f).coerceIn(0f, 1f)
         miniLabel.alpha = m * (1f - dockF).let { (it - 0.3f).coerceAtLeast(0f) / 0.7f }
         ring.alpha = m * ((dockF - 0.5f) / 0.5f).coerceIn(0f, 1f) * 0.85f
         placeLabel()
