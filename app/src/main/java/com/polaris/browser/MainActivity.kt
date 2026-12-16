@@ -78,6 +78,7 @@ class MainActivity : Activity() {
 
     internal lateinit var prefs: Prefs
     internal lateinit var db: Db
+    internal val split = SplitTabs(this)
     internal val tabLifecycle = TabLifecycle(this)
     internal val tabs = mutableListOf<Tab>()
     internal var cur: Tab? = null
@@ -190,6 +191,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (::glassBar.isInitialized) { glassBar.setIdleRefresh(true); glassBar.kick(800) }
+        split.other?.web?.onResume()
         cur?.web?.onResume()
         checkTheme()
         // settings may have changed
@@ -202,6 +204,7 @@ class MainActivity : Activity() {
         super.onPause()
         if (::glassBar.isInitialized) glassBar.setIdleRefresh(false)
         if (!isInPictureInPictureMode) cur?.web?.onPause()
+        split.other?.web?.onPause()
         saveSession()
         flushBlocked()
         CookieManager.getInstance().flush()
@@ -214,6 +217,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        split.exit()
         tabLifecycle.dispose()
         welcomeSheet?.dismiss()
         if (::glassBar.isInitialized) try { glassBar.dismiss() } catch (_: Exception) {}
@@ -245,6 +249,7 @@ class MainActivity : Activity() {
             videoFrame != null -> videoCallback?.onCustomViewHidden() ?: hideVideo()
             editPanel != null -> closeEdit()
             findBar != null -> closeFind()
+            split.other != null -> split.exit()
             cur?.web?.canGoBack() == true -> cur!!.web!!.goBack()
             cur != null && cur!!.parentId != -1L && tabs.any { it.id == cur!!.parentId } -> closeTab(cur!!)
             else -> moveTaskToBack(true)
@@ -358,7 +363,7 @@ class MainActivity : Activity() {
         swipe.addView(holder, ViewGroup.LayoutParams(MATCH, MATCH))
         swipe.setOnChildScrollUpCallback { _, _ ->
             val t = cur
-            t == null || t.isHome || t.web?.canScrollVertically(-1) != false
+            split.other != null || t == null || t.isHome || t.web?.canScrollVertically(-1) != false
         }
         swipe.setOnRefreshListener { cur?.web?.reload(); main.postDelayed({ swipe.isRefreshing = false }, 700) }
         swipe.setProgressBackgroundColorSchemeColor(if (p.dark) 0xFF1C2133.toInt() else Color.WHITE)
@@ -417,6 +422,7 @@ class MainActivity : Activity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        if (!canSplit()) split.exit()
         if (splitBar != useIslands() && ::glassBar.isInitialized) {
             if (barMode == 1) setBarMode(0)
             buildBar()
@@ -431,7 +437,7 @@ class MainActivity : Activity() {
 
     private fun layoutInsets() {
         val full = videoFrame != null
-        edgeHome = cur?.isHome == true
+        edgeHome = split.other == null && cur?.isHome == true
         (statusScrim.layoutParams as FrameLayout.LayoutParams).height = if (full) 0 else statusTop
         statusScrim.requestLayout()
         (swipe.layoutParams as FrameLayout.LayoutParams).topMargin = if (full || edgeHome) 0 else statusTop
@@ -577,7 +583,7 @@ class MainActivity : Activity() {
         val rv = if (t.readerable && !t.isHome) View.VISIBLE else View.GONE
         if (readerBtn.visibility != rv) { readerBtn.visibility = rv; if (rv == View.VISIBLE) readerBtn.pop() }
         setLoadProgress(t.progress)
-        if (edgeHome != t.isHome) layoutInsets()
+        if (edgeHome != (split.other == null && t.isHome)) layoutInsets()
         applySystemBars()
     }
 
@@ -873,6 +879,7 @@ class MainActivity : Activity() {
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
             val url = t.url
+            if (split.other === t || cur === t) split.exit()
             holder.removeView(view)
             t.access.replace(emptyMap())
             prompts.cancel(t)
@@ -896,12 +903,18 @@ class MainActivity : Activity() {
 
         override fun onReceivedTitle(view: WebView, title: String?) {
             t.title = title ?: ""
+            split.refresh(t)
             if (!t.incognito && prefs.saveHistory && !t.isHome && !title.isNullOrBlank()) db.updateHistoryTitle(view.url ?: t.url, title)
         }
 
         override fun onReceivedIcon(view: WebView, icon: Bitmap?) { t.favicon = icon }
 
         override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+            if (split.other != null && cur !== t && split.other !== t) {
+                callback.onCustomViewHidden()
+                return
+            }
+            if (split.other != null) selectTab(t)
             showVideo(view, callback)
         }
 

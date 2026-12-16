@@ -103,7 +103,7 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "polaris.db", null, 3) {
     }
 
     fun deleteHistory(id: Long) { writableDatabase.delete("history", "id=?", arrayOf(id.toString())) }
-    fun clearHistory() { writableDatabase.delete("history", null, null) }
+    fun clearHistory() { RecentlyClosed.pages.clear(); writableDatabase.delete("history", null, null) }
 
     fun addDownload(sys: Long, name: String, url: String, mime: String): Long =
         writableDatabase.insert("downloads", null, ContentValues().apply {

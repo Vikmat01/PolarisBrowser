@@ -2,6 +2,7 @@ package com.polaris.browser
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 
 class Prefs(ctx: Context) {
     val sp: SharedPreferences = ctx.getSharedPreferences("polaris", Context.MODE_PRIVATE)
@@ -43,9 +44,16 @@ class Prefs(ctx: Context) {
     var textZoom: Int
         get() = sp.getInt("textZoom", 100)
         set(v) = sp.edit().putInt("textZoom", v).apply()
+    var closeDays: Int
+        get() = sp.getInt("closeDays", 0)
+        set(v) = sp.edit { putInt("closeDays", v) }
+
     var saveHistory: Boolean
         get() = sp.getBoolean("saveHistory", true)
-        set(v) = sp.edit().putBoolean("saveHistory", v).apply()
+        set(v) {
+            if (!v) RecentlyClosed.pages.clear()
+            sp.edit { putBoolean("saveHistory", v) }
+        }
     var block3p: Boolean
         get() = sp.getBoolean("block3p", true)
         set(v) = sp.edit().putBoolean("block3p", v).apply()

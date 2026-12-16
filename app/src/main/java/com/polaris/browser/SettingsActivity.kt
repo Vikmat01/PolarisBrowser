@@ -61,6 +61,17 @@ class SettingsActivity : Activity() {
             }
         }
 
+        section("Вкладки") {
+            val periods = listOf("0" to "Никогда", "1" to "Через сутки", "7" to "Через неделю", "30" to "Через 30 дней")
+            val current = prefs.closeDays.toString()
+            item("Закрывать неактивные при запуске", periods.firstOrNull { it.first == current }?.second ?: "Никогда") {
+                choose("Кроме активной и закреплённых", periods, current) {
+                    prefs.closeDays = it.toInt()
+                    render()
+                }
+            }
+        }
+
         section("Оформление") {
             colorPicker(this)
             val glassLevels = listOf("clear" to "Прозрачное", "frost" to "Матовое", "solid" to "Плотное")

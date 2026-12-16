@@ -9,7 +9,7 @@ class Tab(
     var pendingUrl: String? = null,
     var parentId: Long = -1,
 ) {
-    internal var backgroundSince = android.os.SystemClock.elapsedRealtime()
+    internal var backgroundSince = 0L // Set when the live WebView leaves the foreground.
     internal var epoch = 0L
     internal var probing = false
     internal var protectedPage = false
@@ -28,6 +28,9 @@ class Tab(
     var favicon: Bitmap? = null
     var thumb: Bitmap? = null
     var blocked: Int = 0
+    var group = ""
+    var groupColor = 0
+    var pinned = false
     var desktop: Boolean = false
     var readerable: Boolean = false
     var themeColor: Int? = null
