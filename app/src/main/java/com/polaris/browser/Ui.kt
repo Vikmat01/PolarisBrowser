@@ -1108,6 +1108,7 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
                     miniLabel.visibility = View.GONE
                     content.invalidate()
                 }
+                contrast.sample()
             }
             start()
         }
@@ -1137,9 +1138,15 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
         }
         val m = if (content.islands) smoothStep((miniF - 0.28f) / 0.42f)
             else ((miniF - 0.45f) / 0.55f).coerceIn(0f, 1f)
+        val labelWasVisible = miniLabel.alpha > 0f
+        val ringWasVisible = ring.alpha > 0f
         miniLabel.alpha = m * (1f - dockF).let { (it - 0.3f).coerceAtLeast(0f) / 0.7f }
         ring.alpha = m * ((dockF - 0.5f) / 0.5f).coerceIn(0f, 1f) * 0.85f
         placeLabel()
+        // The page can stay static while the capsule changes position.
+        if (miniLabel.alpha > 0f && !labelWasVisible || ring.alpha > 0f && !ringWasVisible) {
+            contrast.sample()
+        }
     }
 
     private fun setDock(d: Int) {
