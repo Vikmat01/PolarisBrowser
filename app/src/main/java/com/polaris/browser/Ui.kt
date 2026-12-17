@@ -892,6 +892,22 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
     }
     val content = LiquidFrame(act, jelly = Lens.supported)
     val backdrop = Backdrop(act)
+    internal val contrast = BarContrast(backdrop)
+    private var fieldTint = 0.42f
+
+    internal fun adapt(view: View, paint: (Int) -> Unit) {
+        if (!Lens.supported || Build.VERSION.SDK_INT < 33) return
+        val surface = (view.background as? RippleDrawable)?.getDrawable(0) as? LensDrawable
+        val base = surface?.glassTint ?: 0
+        contrast.bind(view, fieldTint, reinforce = { dark, mixed ->
+            if (surface != null && Palette.glassLevel == "clear") {
+                surface.glassTint = if (!mixed) base else if (dark) Color.WHITE else 0xff101320.toInt()
+                surface.tintAmount = if (mixed) 0.48f else fieldTint
+                surface.invalidateSelf()
+            }
+        }, paint = paint)
+    }
+
     private var lens: Drawable? = null
     private var shownY = 0
     private var hidden = false
@@ -945,6 +961,7 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
     }
 
     fun setStyle(p: Palette, incognito: Boolean) {
+        contrast.clear()
         Incog.secure(window, incognito)
         if (Lens.supported && Build.VERSION.SDK_INT >= 33) {
             val ld = (lens as? LensDrawable) ?: LensDrawable(content, backdrop, radiusDp, 2.5f, Color.WHITE, 0.22f, p.dark)
@@ -961,6 +978,15 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
             ld.blurDp = blurDp
             ld.soft = Palette.glassLevel == "solid"
             ld.dark = dk
+            contrast.bind(miniLabel, ld.tintAmount, width = { content.shapeW.toInt() }, reinforce = { dark, mixed ->
+                val shadow = if (dark) Color.WHITE else Color.BLACK
+                miniLabel.setShadowLayer(if (mixed) act.dp(3).toFloat() else 0f, 0f, 0f, shadow)
+            }) {
+                miniLabel.setTextColor(it)
+            }
+            contrast.bind(ring, ld.tintAmount) {
+                (ring.background as? GradientDrawable)?.setStroke(act.dp(2), it)
+            }
             content.background = null
             content.shape = ld
             ld.invalidateSelf()
@@ -1018,6 +1044,7 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
         if (miniLabel.paddingLeft != padding) miniLabel.setPadding(padding, 0, padding, 0)
         miniLabel.text = text; miniLabel.setTextColor(color)
         (ring.background as? GradientDrawable)?.setStroke(act.dp(2), color)
+        contrast.restore()
     }
 
 
@@ -1081,6 +1108,7 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
                     miniLabel.visibility = View.GONE
                     content.invalidate()
                 }
+                contrast.sample()
             }
             start()
         }
@@ -1110,9 +1138,15 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
         }
         val m = if (content.islands) smoothStep((miniF - 0.28f) / 0.42f)
             else ((miniF - 0.45f) / 0.55f).coerceIn(0f, 1f)
+        val labelWasVisible = miniLabel.alpha > 0f
+        val ringWasVisible = ring.alpha > 0f
         miniLabel.alpha = m * (1f - dockF).let { (it - 0.3f).coerceAtLeast(0f) / 0.7f }
         ring.alpha = m * ((dockF - 0.5f) / 0.5f).coerceIn(0f, 1f) * 0.85f
         placeLabel()
+        // The page can stay static while the capsule changes position.
+        if (miniLabel.alpha > 0f && !labelWasVisible || ring.alpha > 0f && !ringWasVisible) {
+            contrast.sample()
+        }
     }
 
     private fun setDock(d: Int) {
@@ -1161,9 +1195,11 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
     fun fieldLens(host: View, p: Palette, incognito: Boolean, radiusDp: Float = 25f): Drawable? {
         if (!Lens.supported || Build.VERSION.SDK_INT < 33) return null
         val dk = p.dark || incognito
-        return LensDrawable(host, backdrop, radiusDp, 2f,
+        val clear = Palette.glassLevel == "clear"
+        fieldTint = if (clear) 0.13f else if (incognito) 0.5f else if (dk) 0.42f else 0.38f
+        return LensDrawable(host, backdrop, radiusDp, if (clear) 0.6f else 2f,
             if (incognito) 0xFF22262E.toInt() else if (dk) 0xFF1A1C2B.toInt() else Color.WHITE,
-            if (incognito) 0.5f else if (dk) 0.42f else 0.38f, dk, soft = true)
+            fieldTint, dk, soft = true)
             .apply { strengthDp = 4f; edgeDp = 10f; chroma = 0f; saturation = 1.2f; rimScale = 0.55f }
     }
 
@@ -1251,6 +1287,7 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
         if (backdrop.disabled) return
         val start = SystemClock.uptimeMillis()
         backdrop.capture(Rect(0, top, w, h)) { ok ->
+            if (ok) contrast.sample()
             pacing.copied(SystemClock.uptimeMillis() - start, ok)
         }
     }

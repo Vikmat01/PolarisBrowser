@@ -594,6 +594,25 @@ class MainActivity : Activity() {
         applySystemBars()
     }
 
+    private var neutralAddressIcon = false
+    private var canReturn = false
+
+    private fun bindBarColors() {
+        glassBar.adapt(backBtn) { color ->
+            (backBtn.drawable as? IconDrawable)?.tint(if (canReturn) color else color and 0x77ffffff)
+        }
+        glassBar.adapt(addrField) { color ->
+            addrText.setTextColor(color)
+            if (neutralAddressIcon) (addrIcon.drawable as? IconDrawable)?.tint(color)
+            (readerBtn.drawable as? IconDrawable)?.tint(color)
+        }
+        glassBar.adapt(tabsBtn) { color ->
+            tabsCount.setTextColor(color)
+            (tabsCount.background as GradientDrawable).setStroke(dp(2), color)
+        }
+        glassBar.adapt(moreBtn) { (moreBtn.drawable as? IconDrawable)?.tint(it) }
+    }
+
     private var lastCount = -1
 
     internal fun updateChrome() {
@@ -623,11 +642,14 @@ class MainActivity : Activity() {
                 v.background = ripple(this, glassBar.fieldLens(v, p, t.incognito, 25f)
                     ?: rounded(this, if (splitBar) p.glassStrong else if (t.incognito) 0x26FFFFFF else p.field, 25f), 25f)
             }
+            bindBarColors()
             for (i in 0 until bar.childCount) {
                 ((bar.getChildAt(i) as? ImageView)?.drawable as? IconDrawable)?.tint(fg)
             }
         }
-        (backBtn.drawable as? IconDrawable)?.tint(if (t.web?.canGoBack() == true || t.parentId != -1L) fg else (fg and 0x55FFFFFF))
+        canReturn = t.web?.canGoBack() == true || t.parentId != -1L
+        (backBtn.drawable as? IconDrawable)?.tint(if (canReturn) fg else (fg and 0x55FFFFFF))
+        neutralAddressIcon = t.isHome
         if (t.isHome) {
             addrIcon.contentDescription = "Поиск"
             addrText.swapText("Поиск")
@@ -639,6 +661,7 @@ class MainActivity : Activity() {
             val secure = t.url.startsWith("https://")
             addrIcon.contentDescription = "Защита сайта и сведения о соединении"
             val shieldOn = prefs.adblock && !siteAllowed(t, t.host)
+            neutralAddressIcon = !(t.blocked > 0 && shieldOn) && (secure || t.incognito)
             addrIcon.setImageDrawable(
                 when {
                     t.blocked > 0 && shieldOn -> icon(this, Ic.SHIELD, 0xFF2FBF71.toInt())
@@ -648,6 +671,7 @@ class MainActivity : Activity() {
                 }
             )
         }
+        glassBar.contrast.restore()
         val rv = if (t.readerable && !t.isHome) View.VISIBLE else View.GONE
         if (readerBtn.visibility != rv) { readerBtn.visibility = rv; if (rv == View.VISIBLE) readerBtn.pop() }
         setLoadProgress(t.progress)
