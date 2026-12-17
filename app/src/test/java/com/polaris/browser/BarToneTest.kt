@@ -4,7 +4,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BarToneTest {
-    @Test fun adjacentButtonsChooseIndependently() {
+    @Test fun onlyClearGlassEnablesAdaptiveDomain() {
+        assertTrue(BarTone.adaptiveCapsule("clear"))
+        assertFalse(BarTone.adaptiveCapsule("frost"))
+        assertFalse(BarTone.adaptiveCapsule("solid"))
+        assertFalse(BarTone.adaptiveCapsule("unknown"))
+    }
+
+    @Test fun domainUsesContrastingColor() {
         assertTrue(BarTone.dark(BarTone.brightness(0xffffffff.toInt()), false))
         assertFalse(BarTone.dark(BarTone.brightness(0xff000000.toInt()), true))
         assertTrue(BarTone.brightness(0x00ff00) > BarTone.brightness(0x0000ff))
