@@ -142,6 +142,7 @@ class Backdrop(private val act: Activity, private val sheet: Boolean = false) {
     private val softPaint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
     private val softRect = Rect()
     private var softSrc: Bitmap? = null
+    internal val smoothed get() = softSrc
     var softScale = scale / (1 shl passes); private set
     val rect = Rect()
     private val pool = ArrayDeque<Bitmap>()
