@@ -448,6 +448,12 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
     /** Grow the sheet out of the address-bar capsule instead of sliding up from the screen edge. */
     fun fromBar(b: GlassBar): GlassSheet {
         coveredBar = b
+        // Overlap PixelCopy with menu/grid construction. Never share page pixels across dialogs.
+        val decor = act.window.decorView
+        if (snap != null && decor.width > 0 && decor.height > 0) {
+            primed = true
+            snap.capture(Rect(0, 0, decor.width, decor.height)) { ok -> if (!ok) primed = false }
+        }
         val r = b.capsuleRect() ?: return this
         bar = b; barRect = r
         val sw = act.resources.displayMetrics.widthPixels
@@ -512,13 +518,17 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
         }
     }
 
+    private val morphClip = Rect()
     private fun morphStep(f: Float) {
         val w = card.width; val h = card.height
         val bh = barRect?.height() ?: h
-        val top = (h - bh) * (1f - f)
-        card.background?.setBounds(0, top.toInt(), w, h)
+        val top = SheetLayout.clipTop(h, bh, f)
+        card.background?.setBounds(0, top, w, h)
         // Keep tab thumbnails inside the growing surface even without outline clipping.
-        if (fullHeight) card.clipBounds = if (f >= 1f) null else Rect(0, top.toInt(), w, h)
+        if (fullHeight) {
+            morphClip.set(0, top, w, h)
+            card.clipBounds = if (f >= 1f) null else morphClip
+        }
         card.invalidateOutline(); card.invalidate()
         // cross-fade with the capsule at the small end so the hand-off is seamless
         card.alpha = (f / 0.3f).coerceIn(0f, 1f)
@@ -602,6 +612,7 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
         return true
     }
 
+    private var primed = false
     private var coveredBar: GlassBar? = null
     private var stopMetrics: (() -> Unit)? = null
 
@@ -616,10 +627,11 @@ class GlassSheet(val act: Activity, val fullHeight: Boolean = false) : Dialog(ac
         super.onStart()
         stopMetrics = window?.let { Effects.observe(it, metricEvent) }
         coveredBar?.sheetVisibility(true)
-        snap?.let { b ->
+        if (!primed) snap?.let { b ->
             val dv = act.window.decorView
             b.capture(Rect(0, 0, dv.width, dv.height))
         }
+        primed = false
         card.alpha = 0f
         if (barRect != null) card.post {
             if (barRect == null || closing) return@post

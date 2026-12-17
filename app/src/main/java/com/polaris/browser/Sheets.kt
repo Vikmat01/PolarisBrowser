@@ -393,7 +393,7 @@ fun MainActivity.showTabs(testTabs: MutableList<Tab>? = null, selected: Tab? = n
             grid.addView(stack, lp(MATCH, WRAP))
             list.chunked(columns).forEach { pair ->
                 cardIndex++
-                val row = hbox(this).apply { gravity = Gravity.TOP; clipChildren = false }
+                val row = hbox(this).apply { gravity = Gravity.TOP; clipChildren = false; isBaselineAligned = false }
                 pair.forEachIndexed { i, tab ->
                     val state = TabCardState(tab, tab === (selected ?: cur))
                     val old = previous.remove(state)
@@ -415,7 +415,7 @@ fun MainActivity.showTabs(testTabs: MutableList<Tab>? = null, selected: Tab? = n
                     row.addView(card, lp(cardW, cardH).apply { if (columns == 2 && i == 0) marginEnd = dp(12) })
                     if (animateCards && !folded && cardIndex <= 6) card.animateIn((cardIndex - 1) * columns + i, 24f)
                 }
-                stack.addView(row, lp(MATCH, WRAP).apply { bottomMargin = dp(if (pair.last() === list.last()) 6 else 12) })
+                stack.addView(row, lp(MATCH, cardH).apply { bottomMargin = dp(if (pair.last() === list.last()) 6 else 12) })
             }
             if (opening) {
                 stack.move(false, chevron)

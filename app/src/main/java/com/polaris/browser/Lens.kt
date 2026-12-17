@@ -83,11 +83,14 @@ half4 main(float2 p) {
     float aa = clamp(0.5 - d, 0.0, 1.0);
     float inside = max(-d, 0.0);
 
-    float e = 1.0;
-    float2 g = float2(sdRound(q + float2(e, 0.0), c, radius) - sdRound(q - float2(e, 0.0), c, radius),
-                      sdRound(q + float2(0.0, e), c, radius) - sdRound(q - float2(0.0, e), c, radius));
-    float2 n = g / max(length(g), 0.0001);
-
+    // Outside both the refraction and highlight bands the normal has zero weight.
+    float2 n = float2(0.0);
+    if (inside < max(edge, 1.8)) {
+        float e = 1.0;
+        float2 g = float2(sdRound(q + float2(e, 0.0), c, radius) - sdRound(q - float2(e, 0.0), c, radius),
+                          sdRound(q + float2(0.0, e), c, radius) - sdRound(q - float2(0.0, e), c, radius));
+        n = g / max(length(g), 0.0001);
+    }
     float t = clamp(1.0 - inside / edge, 0.0, 1.0);
     float k = t * t;
     float2 off = n * k * strength;
@@ -105,14 +108,17 @@ half4 main(float2 p) {
     col = mix(col, tint.rgb, tint.a);
     col += half(k * k * 0.07 * rimK);
 
-    float band = clamp(1.0 - inside / 1.8, 0.0, 1.0);
-    float ang = atan(n.y, n.x);
-    float f1 = pow(0.5 + 0.5 * cos(ang - lightAng), 4.0);
-    float f2 = pow(0.5 + 0.5 * cos(ang - lightAng - 3.14159), 4.0);
-    col += half(band * (0.14 + 0.62 * f1 + 0.36 * f2) * rimK);
-
-    float dt = length(p - touch);
-    col += half(touchA * 0.09 * exp(-dt * dt / 4500.0));
+    if (inside < 1.8) {
+        float band = clamp(1.0 - inside / 1.8, 0.0, 1.0);
+        float ang = atan(n.y, n.x);
+        float f1 = pow(0.5 + 0.5 * cos(ang - lightAng), 4.0);
+        float f2 = pow(0.5 + 0.5 * cos(ang - lightAng - 3.14159), 4.0);
+        col += half(band * (0.14 + 0.62 * f1 + 0.36 * f2) * rimK);
+    }
+    if (touchA > 0.0) {
+        float2 delta = p - touch;
+        col += half(touchA * 0.09 * exp(-dot(delta, delta) / 4500.0));
+    }
 
     return half4(clamp(col, 0.0, 1.0) * half(aa), half(aa));
 }
@@ -188,6 +194,7 @@ class Backdrop(private val act: Activity, private val sheet: Boolean = false) {
                         }
                         softCanvas.setBitmap(null)
                         softScale = scale * s.width / target.width
+                        if (sheet) s.prepareToDraw()
                         if (softShader == null || softSrc !== s) { softShader = linear(s); softSrc = s }
                     }
                     listeners.toList().forEach { it() }

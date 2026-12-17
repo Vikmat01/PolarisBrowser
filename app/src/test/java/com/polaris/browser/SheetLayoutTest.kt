@@ -4,6 +4,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SheetLayoutTest {
+    @Test fun morphStaysInsideResizedPanel() {
+        assertEquals(750, SheetLayout.clipTop(800, 50, 0f))
+        assertEquals(375, SheetLayout.clipTop(800, 50, 0.5f))
+        assertEquals(0, SheetLayout.clipTop(800, 50, 1f))
+        assertEquals(0, SheetLayout.clipTop(32, 50, 0f))
+    }
     @Test fun longListsKeepTheSameEntranceWindow() {
         assertEquals(30L, SheetLayout.delay(0))
         assertEquals(52L, SheetLayout.delay(1))
