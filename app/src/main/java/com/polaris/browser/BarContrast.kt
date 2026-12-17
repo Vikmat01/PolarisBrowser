@@ -5,6 +5,8 @@ import android.graphics.Color
 import android.view.View
 
 internal object BarTone {
+    fun adaptiveCapsule(glass: String) = glass == "clear"
+
     fun brightness(rgb: Int): Int =
         (54 * (rgb shr 16 and 255) + 183 * (rgb shr 8 and 255) + 19 * (rgb and 255)) shr 8
 
@@ -48,7 +50,7 @@ internal class BarContrast(private val background: Backdrop) {
     fun restore() = zones.forEach { if (it.dark != null) it.paint(it.color) }
 
     fun sample() {
-        if (background.disabled) return
+        if (zones.isEmpty() || background.disabled) return
         val image = background.smoothed ?: return
         val rect = background.rect
         if (rect.isEmpty) return
