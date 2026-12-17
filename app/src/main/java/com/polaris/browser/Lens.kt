@@ -147,6 +147,20 @@ class Backdrop(private val act: Activity, private val sheet: Boolean = false) {
     val rect = Rect()
     private val pool = ArrayDeque<Bitmap>()
     val disabled get() = if (sheet) Performance.config?.noPanels == true else Performance.config?.noBar == true
+    internal val frames = TabFrames()
+
+    internal fun switchPage(): Long {
+        val token = frames.switch()
+        bitmap?.let { pool.addLast(it) }
+        bitmap = null
+        shader = null
+        softShader = null
+        softSrc = null
+        rect.setEmpty()
+        listeners.toList().forEach { it() }
+        return token
+    }
+
     private var busy = false
     private val listeners = mutableListOf<() -> Unit>()
     val pixelScale get() = scale
@@ -160,17 +174,23 @@ class Backdrop(private val act: Activity, private val sheet: Boolean = false) {
 
     /** Copy [src] (window coordinates) asynchronously; listeners fire when ready. */
     fun capture(src: Rect, done: ((Boolean) -> Unit)? = null) {
-        if (disabled || busy || src.isEmpty) { done?.invoke(false); return }
+        if (!frames.ready || disabled || busy || src.isEmpty) { done?.invoke(false); return }
         val started = Performance.mark()
         val w = (src.width() * scale).toInt().coerceAtLeast(1)
         val h = (src.height() * scale).toInt().coerceAtLeast(1)
         while (pool.isNotEmpty() && (pool.first().width != w || pool.first().height != h)) pool.removeFirst()
         val target = if (pool.size >= 2) pool.removeFirst() else createBitmap(w, h, Bitmap.Config.ARGB_8888)
         busy = true
+        val token = frames.generation
         val copy = Rect(src)
         try {
             PixelCopy.request(act.window, copy, target, { res ->
                 busy = false
+                if (!frames.accepts(token)) {
+                    pool.addLast(target)
+                    done?.invoke(false)
+                    return@request
+                }
                 if (res == PixelCopy.SUCCESS) {
                     bitmap?.let { pool.addLast(it) }
                     bitmap = target

@@ -22,6 +22,7 @@ internal fun MainActivity.newTab(url: String?, incognito: Boolean, background: B
 
 internal fun MainActivity.selectTab(t: Tab) {
     if (t !in tabs) return
+    val wasSplit = split.other != null
     split.exit()
     val w = t.web ?: createWeb(t)?.also { t.web = it }
     if (w == null) {
@@ -38,6 +39,7 @@ internal fun MainActivity.selectTab(t: Tab) {
         old.backgroundSince = android.os.SystemClock.elapsedRealtime()
         old.web?.onPause()
     }
+    if (old !== t || wasSplit) glassBar.switchPage()
     cur = t
     t.epoch++
     t.lastActive = System.currentTimeMillis()
