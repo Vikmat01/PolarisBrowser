@@ -26,6 +26,7 @@ import androidx.core.graphics.drawable.toDrawable
 import androidx.core.graphics.withClip
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
+import androidx.core.view.doOnPreDraw
 import kotlin.math.abs
 
 val Context.density get() = resources.displayMetrics.density
@@ -897,15 +898,7 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
 
     internal fun adapt(view: View, paint: (Int) -> Unit) {
         if (!Lens.supported || Build.VERSION.SDK_INT < 33) return
-        val surface = (view.background as? RippleDrawable)?.getDrawable(0) as? LensDrawable
-        val base = surface?.glassTint ?: 0
-        contrast.bind(view, fieldTint, reinforce = { dark, mixed ->
-            if (surface != null && Palette.glassLevel == "clear") {
-                surface.glassTint = if (!mixed) base else if (dark) Color.WHITE else 0xff101320.toInt()
-                surface.tintAmount = if (mixed) 0.48f else fieldTint
-                surface.invalidateSelf()
-            }
-        }, paint = paint)
+        contrast.bind(view, fieldTint, paint = paint)
     }
 
     private var lens: Drawable? = null
@@ -1195,9 +1188,8 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
     fun fieldLens(host: View, p: Palette, incognito: Boolean, radiusDp: Float = 25f): Drawable? {
         if (!Lens.supported || Build.VERSION.SDK_INT < 33) return null
         val dk = p.dark || incognito
-        val clear = Palette.glassLevel == "clear"
-        fieldTint = if (clear) 0.13f else if (incognito) 0.5f else if (dk) 0.42f else 0.38f
-        return LensDrawable(host, backdrop, radiusDp, if (clear) 0.6f else 2f,
+        fieldTint = if (incognito) 0.5f else if (dk) 0.42f else 0.38f
+        return LensDrawable(host, backdrop, radiusDp, 2f,
             if (incognito) 0xFF22262E.toInt() else if (dk) 0xFF1A1C2B.toInt() else Color.WHITE,
             fieldTint, dk, soft = true)
             .apply { strengthDp = 4f; edgeDp = 10f; chroma = 0f; saturation = 1.2f; rimScale = 0.55f }
@@ -1225,6 +1217,27 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
     private val idle = Handler(Looper.getMainLooper())
     private var idleOn = false
     private val refresh = BarRefresh()
+
+    internal fun switchPage() {
+        if (!Lens.supported) return
+        val token = backdrop.switchPage()
+        contrast.resetPage()
+        content.invalidate()
+        val decor = act.window.decorView
+        decor.doOnPreDraw {
+            // Wait for the replacement WebView to submit a frame. A sheet can
+            // still be closing, so prime once even if continuous sampling is paused.
+            val committed = Runnable {
+                if (backdrop.frames.drawn(token) && refresh.resumed) {
+                    if (idleOn) kick(900) else captureBand()
+                }
+            }
+            if (decor.isHardwareAccelerated) {
+                decor.viewTreeObserver.registerFrameCommitCallback(committed)
+            } else decor.postOnAnimation(committed)
+        }
+        decor.invalidate()
+    }
 
     internal fun sheetVisibility(visible: Boolean) {
         refresh.sheetVisibility(visible)

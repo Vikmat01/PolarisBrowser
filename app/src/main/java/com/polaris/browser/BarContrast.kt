@@ -33,6 +33,18 @@ internal class BarContrast(private val background: Backdrop) {
         zones.add(Zone(view, tint, width, reinforce, paint))
     }
 
+    fun resetPage() {
+        for (zone in zones) {
+            zone.animation?.cancel()
+            zone.animation = null
+            zone.dark = null
+            zone.mixed = false
+            zone.reinforce(false, false)
+            zone.color = Color.WHITE
+            zone.paint(Color.WHITE)
+        }
+    }
+
     fun restore() = zones.forEach { if (it.dark != null) it.paint(it.color) }
 
     fun sample() {

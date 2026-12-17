@@ -30,3 +30,25 @@ internal class TexturePacing {
         slow = (slow + if (durationMs >= 16) 2 else -1).coerceIn(0, 10)
     }
 }
+
+// Main-thread gate for the browser window. A late PixelCopy or frame callback
+// must never restore the page underneath a previous tab.
+internal class TabFrames {
+    var generation = 0L
+        private set
+    var ready = true
+        private set
+
+    fun switch(): Long {
+        ready = false
+        return ++generation
+    }
+
+    fun drawn(token: Long): Boolean {
+        if (token != generation || ready) return false
+        ready = true
+        return true
+    }
+
+    fun accepts(token: Long) = ready && generation == token
+}
