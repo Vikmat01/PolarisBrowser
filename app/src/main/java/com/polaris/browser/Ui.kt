@@ -873,7 +873,8 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
         }
     }
     private val miniLabel = TextView(act).apply {
-        gravity = Gravity.CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+        gravity = Gravity.CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.START
+        textDirection = View.TEXT_DIRECTION_LTR
         textSize = 14f; typeface = android.graphics.Typeface.DEFAULT_BOLD
         setPadding(act.dp(14), 0, act.dp(14), 0)
         alpha = 0f; visibility = View.GONE
@@ -906,9 +907,10 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
         frame.setPadding(pad, pad, pad, pad)
         frame.clipChildren = false; frame.clipToPadding = false
         frame.addView(content, FrameLayout.LayoutParams(MATCH, WRAP))
-        frame.addView(miniLabel, FrameLayout.LayoutParams(MATCH, MATCH))
+        frame.addView(miniLabel, FrameLayout.LayoutParams(MATCH, MATCH, Gravity.CENTER))
         frame.addView(ring, FrameLayout.LayoutParams(act.dp(15), act.dp(15), Gravity.CENTER).apply { topMargin = 0 })
         content.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (miniLabel.isVisible) placeLabel() }
+        miniLabel.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeLabel() }
         setContentView(frame)
         window?.let { requestMaxRefresh(it) }
         window?.apply {
@@ -1027,10 +1029,6 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
     val isMini get() = mini
 
     fun setMiniText(text: String, color: Int) {
-        val inset = if (content.islands && content.width > 0)
-            (content.width - content.getChildAt(1).width) / 2 else 0
-        val padding = act.dp(14) + inset
-        if (miniLabel.paddingLeft != padding) miniLabel.setPadding(padding, 0, padding, 0)
         miniLabel.text = text; miniLabel.setTextColor(color)
         (ring.background as? GradientDrawable)?.setStroke(act.dp(2), color)
         contrast.restore()
@@ -1061,7 +1059,7 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
     private fun miniH() = act.dp(40).toFloat()
     private fun pillW(): Float {
         val tw = miniLabel.paint.measureText(miniLabel.text.toString()) + act.dp(28)
-        return tw.coerceIn(act.dp(120).toFloat(), (fullW - pad * 2) * 0.62f)
+        return tw.coerceAtLeast(act.dp(120).toFloat()).coerceAtMost((fullW - pad * 2) * 0.62f)
     }
     private fun edgeX() = ((fullW - pad * 2) - miniH()) / 2f
 
@@ -1073,6 +1071,10 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
         val expanded = if (content.islands) content.getChildAt(1).width.toFloat() else fw
         val sw = minOf(content.shapeW, expanded); val sh = minOf(content.shapeH, fullH.toFloat()); val sx = content.shapeX
         val tw = if (toMini == 0f) expanded else if (toDock != 0) miniH() else minOf(pillW(), expanded)
+        // Measure once against the final glass width, not the full overlay window.
+        if (toMini > 0f && toDock == 0) {
+            miniLabel.layoutParams = FrameLayout.LayoutParams(tw.toInt(), MATCH, Gravity.CENTER)
+        }
         val th = if (toMini == 0f) fullH.toFloat() else miniH()
         val tx = if (toMini == 0f) 0f else toDock * edgeX()
         val f0 = miniF; val d0 = dockF; val d1 = if (toDock != 0) 1f else 0f
@@ -1143,8 +1145,15 @@ class GlassBar(val act: Activity) : Dialog(act, android.R.style.Theme_Translucen
         morph(1f, d, 460, OvershootInterpolator(1.2f))
     }
 
+    private val labelClip = Rect()
+
     /** Keep the site label / ring centred on the capsule. */
     private fun placeLabel() {
+        // Docking can temporarily shrink the glass below the measured label width.
+        val width = miniLabel.width
+        val inset = miniLabelInset(width, content.shapeW)
+        labelClip.set(inset, 0, width - inset, miniLabel.height)
+        miniLabel.clipBounds = if (inset > 0) labelClip else null
         val h = content.height.toFloat()
         val sh = minOf(content.shapeH, h)
         val ty = (h - sh / 2f) - h / 2f

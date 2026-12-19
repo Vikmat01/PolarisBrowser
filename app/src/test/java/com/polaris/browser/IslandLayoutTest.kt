@@ -5,6 +5,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class IslandLayoutTest {
+    @Test fun longDomainStaysInsideMovingCapsule() {
+        for (label in listOf(739, 740, 1280)) {
+            for (glass in 120..1280) {
+                val inset = miniLabelInset(label, glass + 0.75f)
+                assertTrue(label - 2 * inset <= glass)
+                if (glass >= label) assertEquals(0, inset)
+            }
+        }
+        assertEquals(0, miniLabelInset(740, Float.MAX_VALUE))
+    }
+
     @Test fun centeredAddressLeavesSpaceForBothButtons() {
         for (dp in 300..1200) {
             val width = islandAddressWidth(dp * 3, 3f)
