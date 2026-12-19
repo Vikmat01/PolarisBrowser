@@ -1,0 +1,47 @@
+name: Polaris screenshots
+on:
+  push:
+    branches: [site-captures]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$PATH"
+          sdkmanager "platforms;android-36" "build-tools;35.0.0" "emulator" "system-images;android-35;google_apis;x86_64" >/dev/null
+          echo no | avdmanager create avd -n polaris -k 'system-images;android-35;google_apis;x86_64' -d pixel_6
+          emulator -avd polaris -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -cores 2 >/tmp/emulog 2>&1 &
+          bash gradlew assembleDebug --no-daemon --max-workers=2
+          timeout 90 adb wait-for-device || (tail /tmp/emulog; exit 1)
+          for i in {1..60}; do if adb shell getprop sys.boot_completed | grep -q 1; then break; fi; sleep 2; done
+          adb shell input keyevent 82
+          adb shell settings put system screen_off_timeout 600000
+          adb shell wm size 1080x2340
+          adb shell wm density 420
+          adb shell settings put global sysui_demo_allowed 1
+          adb shell am broadcast -a com.android.systemui.demo -e command enter
+          adb shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 0941
+          adb install app/build/outputs/apk/debug/app-debug.apk
+          mkdir shots
+          for screen in home tabs shield scripts menu; do
+            adb shell am start -S -W -n com.polaris.browser/.MainActivity --es screen "$screen"
+            sleep 10
+            adb exec-out screencap -p > shots/$screen.png
+          done
+          adb logcat -d -s AndroidRuntime:E | tail -40
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screens
+          path: shots
+          retention-days: 1

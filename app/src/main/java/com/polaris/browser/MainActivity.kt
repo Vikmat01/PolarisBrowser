@@ -168,8 +168,24 @@ class MainActivity : Activity() {
         handleIntent(intent, fresh = true)
         if (tabs.isEmpty()) newTab(null, false)
         main.postDelayed({
-            if (!isFinishing && !isDestroyed && welcomeSheet == null) Updater.autoCheck(this)
-        }, 2500)
+            when(intent.getStringExtra("screen")) {
+                "menu" -> showMenu()
+                "scripts" -> showScripts()
+                "shield" -> showProtection(Tab(88, false, "https://example.org"))
+                "tabs" -> {
+                    val demo = mutableListOf<Tab>()
+                    listOf("Карта маршрута", "Билеты", "Отели", "Музеи", "Новости", "Книги").forEachIndexed { i, name ->
+                        demo.add(Tab(100L+i, false).apply {
+                            title = name
+                            group = if (i<4) "Путешествие" else "Чтение"
+                            groupColor = if (i<4) 2 else 4
+                            thumb = cur?.thumb
+                        })
+                    }
+                    showTabs(demo, demo.first())
+                }
+            }
+        }, 4500)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -181,6 +197,7 @@ class MainActivity : Activity() {
     }
 
     private fun maybeWelcome() {
+        if (intent.hasExtra("screen")) return
         if (isFinishing || isDestroyed || welcomeSheet != null) return
         val sp = prefs.sp
         val kind = welcomeFor(sp.getInt("welcomeEdition", 0), sp.getBoolean("welcomeExisting", false),
