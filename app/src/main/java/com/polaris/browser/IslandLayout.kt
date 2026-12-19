@@ -13,3 +13,7 @@ internal fun smoothStep(fraction: Float): Float {
 // Narrow screens need less travel to keep the controls clear of the address.
 internal fun islandTravel(width: Int, address: Float, controls: Int, gap: Int): Float =
     minOf(width * 0.11f, ((width - address) / 2f - controls - gap).coerceAtLeast(0f))
+
+// Round inward on both sides while the glass shrinks into the docked circle.
+internal fun miniLabelInset(labelWidth: Int, glassWidth: Float): Int =
+    ((labelWidth - glassWidth.toInt() + 1) / 2).coerceAtLeast(0)
