@@ -38,9 +38,14 @@ internal object Effects {
     fun observe(window: Window, event: PerfEvent = PerfEvent.BROWSER): () -> Unit {
         val handler = Handler(Looper.getMainLooper())
         var active = true
+        val identity = FrameIdentity()
         val listener = Window.OnFrameMetricsAvailableListener { w, metrics, lost ->
             val p = policy ?: return@OnFrameMetricsAvailableListener
             if (!active || (!p.adaptive && Performance.running == null)) return@OnFrameMetricsAvailableListener
+            if (identity.repeated(metrics.getMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP), metrics.getMetric(FrameMetrics.TOTAL_DURATION))) {
+                Performance.running?.let { it.duplicates++ }
+                return@OnFrameMetricsAvailableListener
+            }
             val deadline = if (Build.VERSION.SDK_INT >= 31) metrics.getMetric(FrameMetrics.DEADLINE) else 0L
             val budget = if (deadline > 0) deadline else
                 (1e9 / (w.decorView.display?.refreshRate ?: 60f).coerceIn(30f, 240f)).toLong()

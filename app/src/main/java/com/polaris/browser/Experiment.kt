@@ -36,3 +36,26 @@ internal object TrialClock {
     fun remainingSeconds(total: Int, trial: Int, step: Int) =
         ((total - trial) * (SETTLE + STEPS * STEP) + (STEPS - step) * STEP + 999) / 1000
 }
+
+internal object Suite {
+    const val PREP = 5000L
+    const val REST = 10000L
+    const val MANUAL = 60000L
+    fun plan(level: Quality) = listOf("prepare" to Experiment(), "warmup" to Experiment(),
+        "auto" to Experiment()) + Experiment.comparison(level) +
+        listOf("restore" to Experiment(), "manual" to Experiment())
+    fun steps(name: String) = if (name == "warmup") 4 else TrialClock.STEPS
+}
+
+// One instance per window. Equal durations alone do not identify a duplicate.
+internal class FrameIdentity {
+    private var last = 0L
+    private var duration = 0L
+    fun repeated(vsync: Long, total: Long): Boolean {
+        if (vsync <= 0) return false
+        if (last == vsync && duration == total) return true
+        last = vsync
+        duration = total
+        return false
+    }
+}

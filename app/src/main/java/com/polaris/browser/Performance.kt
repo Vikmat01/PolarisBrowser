@@ -31,7 +31,11 @@ internal class Recording(val version: String, val mode: String, val automatic: B
         return true
     }
 
-    val log = PerformanceLog()
+    val suite = plan.first().first == "prepare"
+    val manual get() = suite && trials.last().name == "manual"
+    var monitor: SuiteMonitor? = null
+    var duplicates = 0
+    val log = PerformanceLog(if (suite) 100000 else 50000)
     val startNs = System.nanoTime()
     val start = SystemClock.uptimeMillis()
     var duration = 0L
@@ -41,21 +45,37 @@ internal class Recording(val version: String, val mode: String, val automatic: B
     fun write(out: OutputStream) {
         JsonWriter(out.bufferedWriter()).use { j ->
             j.beginObject()
-            j.name("schema").value(3L)
+            j.name("schema").value(4L)
             j.name("version").value(version)
             j.name("model").value(Build.MODEL)
             j.name("androidSdk").value(Build.VERSION.SDK_INT.toLong())
             j.name("effects").value(mode)
-            j.name("scenario").value(if (comparing) "compare12-v1" else if (automatic) "local12-v1" else "manual")
+            j.name("scenario").value(if (suite) "suite12-v1" else if (comparing) "compare12-v1" else if (automatic) "local12-v1" else "manual")
+            monitor?.write(j)
+            j.name("duplicateReports").value(duplicates.toLong())
             j.name("trials").beginArray()
             trials.forEach { trial ->
                 val until = trial.endRow ?: (log.size / PerformanceLog.WIDTH)
                 var frames = 0L
                 var late = 0L
+                val totals = LongArray(4)
+                val misses = LongArray(4)
+                val stalls = LongArray(3)
                 for (row in trial.firstRow until until) {
                     val offset = row * PerformanceLog.WIDTH
                     val budget = log.data[offset + 4]
+                    val event = log.data[offset + 1]
+                    val us = log.data[offset + 2]
+                    if (event == PerfEvent.MAIN_DELAY.ordinal) {
+                        if (us >= 100000) stalls[0]++
+                        if (us >= 250000) stalls[1]++
+                        if (us >= 500000) stalls[2]++
+                    }
                     if (budget <= 0) continue
+                    if (event in totals.indices) {
+                        totals[event]++
+                        if (us > budget) misses[event]++
+                    }
                     frames++
                     if (log.data[offset + 2] > budget) late++
                 }
@@ -66,6 +86,17 @@ internal class Recording(val version: String, val mode: String, val automatic: B
                 j.name("startMs").value(trial.startMs.toLong())
                 j.name("frames").value(frames)
                 j.name("overBudget").value(late)
+                j.name("mainDelayAtLeastMs").beginObject()
+                listOf("100","250","500").forEachIndexed { i, key -> j.name(key).value(stalls[i]) }
+                j.endObject().name("components").beginObject()
+                totals.indices.forEach { i ->
+                    j.name(PerfEvent.entries[i].name).beginObject().name("frames").value(totals[i])
+                        .name("overBudget").value(misses[i]).endObject()
+                }
+                j.endObject()
+                val busiest = totals.indices.filter { totals[it] >= 30 && misses[it] > 0 }
+                    .maxByOrNull { misses[it].toDouble() / totals[it] }
+                if (busiest != null) j.name("highestLateRateMin30Frames").value(PerfEvent.entries[busiest].name)
                 j.name("noBar").value(trial.config.noBar)
                 j.name("noPanels").value(trial.config.noPanels)
                 j.name("noThumbs").value(trial.config.noThumbs)
@@ -106,12 +137,23 @@ internal object Performance {
     var finished: Recording? = null
         private set
     private var next = 0L
+    private val heartbeat = object : Runnable {
+        override fun run() {
+            val r = running ?: return
+            val monitor = r.monitor ?: return
+            val now = SystemClock.uptimeMillis()
+            val delay = (now - monitor.heartbeat - 50).coerceIn(0, 1000000)
+            monitor.heartbeat = now
+            r.log.add(r.elapsed(), PerfEvent.MAIN_DELAY, (delay * 1000).toInt(), Effects.level.ordinal)
+            handler.postDelayed(this, 50)
+        }
+    }
     private val tick = object : Runnable {
         override fun run() {
             val r = running ?: return
             val now = SystemClock.uptimeMillis()
             val level = Effects.level.ordinal
-            r.log.add(r.elapsed(), PerfEvent.MAIN_DELAY, ((now-next).coerceIn(0, 1000000)*1000).toInt(), level)
+            if (!r.suite) r.log.add(r.elapsed(), PerfEvent.MAIN_DELAY, ((now-next).coerceIn(0, 1000000)*1000).toInt(), level)
             val vm = Runtime.getRuntime()
             r.log.add(r.elapsed(), PerfEvent.HEAP_KIB, ((vm.totalMemory()-vm.freeMemory())/1024).toInt(), level)
             if (r.elapsed() >= 300000) { stop("timeout"); return }
@@ -137,14 +179,19 @@ internal object Performance {
 
     fun available(a: Activity) = UpdateVersion.parse(Updater.current(a))?.preview != null
     val config get() = running?.config
-    fun start(a: Activity, auto: Boolean, options: Experiment, compare: Boolean = false) {
+    fun start(a: Activity, auto: Boolean, options: Experiment, compare: Boolean = false, suite: Boolean = false) {
         if (running != null || !available(a)) return
         val mode = Prefs(a).effects
-        val plan = if (compare) Experiment.comparison(Effects.level) else listOf("single" to options)
+        val plan = if (suite) Suite.plan(Effects.level) else if (compare) Experiment.comparison(Effects.level) else listOf("single" to options)
         val file = partial(a)
         storage.execute { file.delete() }
         finished = null
         running = Recording(Updater.current(a), Quality.choices.firstOrNull { it.first == mode }?.first ?: "auto", auto, plan)
+        if (suite) {
+            val r = requireNotNull(running)
+            r.monitor = SuiteMonitor(a.getSystemService(android.os.PowerManager::class.java), r.start)
+            heartbeat.run()
+        }
         next = SystemClock.uptimeMillis()
         tick.run()
     }
@@ -152,11 +199,73 @@ internal object Performance {
     fun stop(reason: String = "stopped") {
         val r = running ?: return
         handler.removeCallbacks(tick)
+        handler.removeCallbacks(heartbeat)
+        manualEnd?.let { handler.removeCallbacks(it) }
+        manualEnd = null
+        r.monitor?.close()
         r.duration = r.elapsed().toLong()
         r.result = reason
         running = null
         finished = r
         Effects.onChange?.invoke()
+    }
+
+    private var manualEnd: Runnable? = null
+
+    fun action(event: PerfEvent) {
+        val r = running ?: return
+        r.log.add(r.elapsed(), event, 0, Effects.level.ordinal)
+    }
+
+    fun pauseManual(a: Activity) {
+        if (running?.manual == true) {
+            stop("activity_paused")
+            savePartial(a)
+        }
+    }
+
+    fun manualStage(a: MainActivity) {
+        val r = running ?: return
+        if (!r.manual) return
+        a.root.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        android.widget.Toast.makeText(a, "Теперь пользуйтесь браузером как обычно в течение минуты. Оставайтесь в приложении.", android.widget.Toast.LENGTH_LONG).show()
+        val end = Runnable {
+            if (running !== r) return@Runnable
+            stop("completed")
+            savePartial(a)
+            if (!a.isFinishing && !a.isDestroyed) {
+                val sheet = GlassSheet(a).title("Диагностика завершена")
+                sheet.row(Ic.SHARE, "Поделиться отчётом", "Один JSON · без адресов страниц") {
+                    sheet.dismiss()
+                    share(a, r)
+                }
+                sheet.row(Ic.CLOSE, "Закрыть", "Отчёт доступен в настройках диагностики") { sheet.dismiss() }
+                sheet.showScrollable()
+            }
+        }
+        manualEnd = end
+        handler.postDelayed(end, Suite.MANUAL)
+    }
+
+    private fun share(a: Activity, r: Recording) {
+        toast(a, "Подготовка отчёта…")
+        storage.execute {
+            val intent = runCatching {
+                val dir = java.io.File(a.cacheDir, "performance-reports")
+                dir.mkdirs()
+                dir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 86400000L }?.forEach { it.delete() }
+                val file = java.io.File(dir, "Polaris-suite-${System.currentTimeMillis()}.json")
+                file.outputStream().use { r.write(it) }
+                val uri = androidx.core.content.FileProvider.getUriForFile(a, a.packageName + ".diagnostics", file)
+                Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_STREAM, uri)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }.getOrNull()
+            handler.post {
+                if (!a.isDestroyed && !a.isFinishing) runCatching {
+                    a.startActivity(Intent.createChooser(requireNotNull(intent), "Поделиться отчётом"))
+                }.onFailure { toast(a, "Не удалось отправить. Сохраните JSON через настройки диагностики") }
+            }
+        }
     }
 
     fun mark() = if (running == null) 0L else System.nanoTime()
@@ -176,6 +285,7 @@ internal object Performance {
     }
 
     fun panel(sheet: GlassSheet, event: PerfEvent, started: Long, test: Boolean) {
+        action(if (event == PerfEvent.TABS) PerfEvent.OPEN_TABS else PerfEvent.OPEN_MENU)
         sheet.metricEvent = event
         if (test) {
             sheet.content.keepScreenOn = true
@@ -190,7 +300,7 @@ internal object Performance {
         }
     }
 
-    fun menu(a: SettingsActivity) {
+    fun menu(a: SettingsActivity, advanced: Boolean = false) {
         if (!available(a)) return
         val sheet = GlassSheet(a).title("Диагностика производительности")
         val r = running
@@ -206,12 +316,13 @@ internal object Performance {
             if (saved != null || partial(a).isFile) {
                 val kind = when {
                     saved == null -> "interrupted"
+                    saved.suite -> "suite"
                     saved.comparing -> "compare"
                     saved.automatic -> "auto"
                     else -> "manual"
                 }
                 val status = when (saved?.result) {
-                    null -> "Сохранён прерванный тест"
+                    null -> "Сохранённый отчёт"
                     "activity_paused" -> "Приложение приостановлено"
                     "screen_off" -> "Экран выключен"
                     "user_cancelled", "back" -> "Остановлено пользователем"
@@ -224,6 +335,23 @@ internal object Performance {
                         .setType("application/json").putExtra(Intent.EXTRA_TITLE, "Polaris-$kind-${System.currentTimeMillis()}.json")
                     try { a.startActivityForResult(intent, EXPORT) } catch (_: Exception) { toast(a,"Не удалось открыть выбор файла") }
                 }
+            }
+            if (saved?.suite == true) {
+                sheet.row(Ic.SHARE, "Поделиться отчётом") { share(a, saved) }
+            }
+            if (!advanced) {
+                sheet.row(Ic.PLAY, "Начать комплексный тест", "≈ 3 мин 10 с · один JSON") {
+                    start(a, true, Experiment(), suite = true)
+                    sheet.dismiss()
+                    a.finish()
+                }
+                sheet.content.addView(label(a, "Дождитесь сигнала, затем минуту пользуйтесь браузером. Записываются типы действий, стек при зависаниях и состояние устройства. Отправка вручную.", 14f, Palette.cur.dim).apply { maxLines = 10 })
+                sheet.row(Ic.TUNE, "Расширенная диагностика", "Запустить отдельный тест") {
+                    sheet.dismiss()
+                    menu(a, advanced = true)
+                }
+                sheet.showScrollable()
+                return
             }
             sheet.row(Ic.TUNE, "Сравнительный тест", "6 прогонов · 90 с · качество фиксировано") {
                 start(a, true, Experiment(), compare = true)
