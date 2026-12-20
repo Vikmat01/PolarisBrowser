@@ -52,7 +52,7 @@ internal class AutoRun private constructor(private val activity: MainActivity) {
             topMargin = activity.dp(64)
         })
         if (Performance.running?.suite == true) {
-            (pages.currentView as TextView).text = "Подготовка · 5 с\nЗатем прогрев и автоматические замеры\n\nПосле сигнала пользуйтесь браузером 60 с\nНажмите для остановки"
+            (pages.currentView as TextView).text = activity.getString(R.string.perf_prepare)
             handler.postDelayed({ nextStage() }, Suite.PREP)
         } else handler.postDelayed({ cycle(0) }, TrialClock.SETTLE)
     }
@@ -68,7 +68,7 @@ internal class AutoRun private constructor(private val activity: MainActivity) {
             pages.addView(TextView(activity).apply {
                 gravity = Gravity.CENTER
                 setTextColor(Palette.cur.text)
-                text = "Восстановление · 10 с\nПосле сигнала пользуйтесь браузером одну минуту"
+                text = activity.getString(R.string.perf_restore)
             })
             Effects.onChange?.invoke()
             handler.postDelayed({ nextStage() }, Suite.REST)

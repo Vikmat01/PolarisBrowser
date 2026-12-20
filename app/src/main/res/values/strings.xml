@@ -8,4 +8,6 @@
     <string name="quieter">Уменьшить громкость</string>
     <string name="perf_page">Тест Polaris · %1$d / 12\n\n%2$s\n\nНажмите для остановки</string>
     <string name="perf_trial">Прогон %1$d из %2$d · ещё ≈ %4$d с\n%3$s\nВкладка %5$d / 12\n\nНажмите для остановки</string>
+    <string name="perf_prepare">Подготовка · 5 с\nЗатем прогрев и автоматические замеры\n\nПосле сигнала пользуйтесь браузером 60 с\nНажмите для остановки</string>
+    <string name="perf_restore">Восстановление · 10 с\nПосле сигнала пользуйтесь браузером одну минуту</string>
 </resources>
