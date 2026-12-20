@@ -9,6 +9,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal fun MainActivity.newTab(url: String?, incognito: Boolean, background: Boolean = false, parent: Long = -1L, blank: Boolean = false): Tab {
+    Performance.action(PerfEvent.TAB_NEW)
     val t = Tab(Tab.nextId(), incognito, url, if (parent == -2L) -1L else parent)
     t.noAutoLoad = blank
     val idx = cur?.let { tabs.indexOf(it) + 1 } ?: tabs.size
@@ -21,6 +22,7 @@ internal fun MainActivity.newTab(url: String?, incognito: Boolean, background: B
 }
 
 internal fun MainActivity.selectTab(t: Tab) {
+    Performance.action(PerfEvent.TAB_SELECT)
     if (t !in tabs) return
     val wasSplit = split.other != null
     split.exit()

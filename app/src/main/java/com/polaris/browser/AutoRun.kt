@@ -51,7 +51,31 @@ internal class AutoRun private constructor(private val activity: MainActivity) {
             rightMargin = activity.dp(48)
             topMargin = activity.dp(64)
         })
-        handler.postDelayed({ cycle(0) }, TrialClock.SETTLE)
+        if (Performance.running?.suite == true) {
+            (pages.currentView as TextView).text = "Подготовка · 5 с\nЗатем прогрев и автоматические замеры\n\nПосле сигнала пользуйтесь браузером 60 с\nНажмите для остановки"
+            handler.postDelayed({ nextStage() }, Suite.PREP)
+        } else handler.postDelayed({ cycle(0) }, TrialClock.SETTLE)
+    }
+
+    private fun nextStage() {
+        val r = Performance.running ?: return finish("interrupted")
+        if (!r.advance()) return finish("completed")
+        tabs.forEach { it.thumb = null }
+        if (r.trials.last().name == "baseline") Effects.onChange?.invoke()
+        if (r.trials.last().name == "restore") {
+            activity.root.removeView(progress)
+            pages.removeAllViews()
+            pages.addView(TextView(activity).apply {
+                gravity = Gravity.CENTER
+                setTextColor(Palette.cur.text)
+                text = "Восстановление · 10 с\nПосле сигнала пользуйтесь браузером одну минуту"
+            })
+            Effects.onChange?.invoke()
+            handler.postDelayed({ nextStage() }, Suite.REST)
+        } else if (r.manual) {
+            detach()
+            Performance.manualStage(activity)
+        } else handler.postDelayed({ cycle(0) }, TrialClock.SETTLE)
     }
 
     private fun cycle(step: Int) {
@@ -59,19 +83,16 @@ internal class AutoRun private constructor(private val activity: MainActivity) {
             finish("interrupted"); return
         }
         val recording = Performance.running ?: return
-        if (step == TrialClock.STEPS) {
-            if (!recording.advance()) { finish("completed"); return }
-            tabs.forEach { it.thumb = null }
-            handler.postDelayed({ cycle(0) }, TrialClock.SETTLE)
-            return
-        }
+        val name = recording.trials.last().name
+        if (step == Suite.steps(name)) return nextStage()
         if (recording.comparing) {
             if (step == 0) recording.beginTrial()
             activity.glassBar.kick(500)
         }
-        val trial = recording.trials.size
-        val total = recording.plan.size
+        val trial = recording.trials.size - if (recording.suite) 1 else 0
+        val total = recording.plan.size - if (recording.suite) 3 else 0
         val stage = when (recording.trials.last().name) {
+            "warmup" -> "Прогрев"
             "baseline" -> "Исходный режим"
             "baselineRepeat" -> "Повтор исходного режима"
             "noBar" -> "Без захвата фона строки"
@@ -82,7 +103,8 @@ internal class AutoRun private constructor(private val activity: MainActivity) {
         }
         progress.max = total * TrialClock.STEPS
         progress.progress = (trial - 1) * TrialClock.STEPS + step + 1
-        val seconds = TrialClock.remainingSeconds(total, trial, step)
+        val seconds = TrialClock.remainingSeconds(total, trial, step) +
+            if (recording.suite) 70 - (if (name == "warmup") 5 else 0) else 0
         for (n in step * 2..step * 2 + 1) {
             (pages.getChildAt(n) as TextView).text = activity.getString(
                 R.string.perf_trial, trial, total, stage, seconds, n + 1)
@@ -106,14 +128,18 @@ internal class AutoRun private constructor(private val activity: MainActivity) {
         }, TrialClock.SWITCH)
     }
 
-    private fun finish(result: String) {
-        if (activity.autoRun !== this) return
+    private fun detach() {
         activity.autoRun = null
         handler.removeCallbacksAndMessages(null)
         dialog?.dismiss()
         pages.keepScreenOn = false
         activity.root.removeView(progress)
         activity.root.removeView(pages)
+    }
+
+    private fun finish(result: String) {
+        if (activity.autoRun !== this) return
+        detach()
         Performance.stop(result)
         if (result != "completed") Performance.savePartial(activity)
         if (!activity.isFinishing && !activity.isDestroyed)

@@ -2,7 +2,7 @@ package com.polaris.browser
 
 internal enum class PerfEvent {
     BROWSER, MENU, TABS, SHEET, MENU_FIRST_DRAW, TABS_FIRST_DRAW, THUMBNAIL,
-    BAR_COPY, SHEET_COPY, MAIN_DELAY, HEAP_KIB, SWITCH, GRID, COPY_FAILED
+    BAR_COPY, SHEET_COPY, MAIN_DELAY, HEAP_KIB, SWITCH, GRID, COPY_FAILED, PAGE_START, TAB_SELECT, TAB_NEW, OPEN_MENU, OPEN_TABS
 }
 
 // One bounded allocation per recording. No page data or per-frame objects.

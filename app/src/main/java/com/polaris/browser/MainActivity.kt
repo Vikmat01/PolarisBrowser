@@ -232,6 +232,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        Performance.pauseManual(this)
         tabLifecycle.cancelPreview()
         autoRun?.let {
             val interactive = getSystemService(android.os.PowerManager::class.java).isInteractive
@@ -861,6 +862,7 @@ class MainActivity : Activity() {
         }
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+            Performance.action(PerfEvent.PAGE_START)
             if (view !== t.web) return
             t.epoch++
             t.thumb = null
