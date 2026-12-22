@@ -17,8 +17,8 @@ android {
         applicationId = "com.polaris.browser"
         minSdk = 29
         targetSdk = 35
-        versionCode = 75
-        versionName = "2.38-debug.13"
+        versionCode = 76
+        versionName = "2.38-debug.14"
     }
 
     signingConfigs {
@@ -57,3 +57,40 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-hls:1.8.0")
     implementation("androidx.media3:media3-ui:1.8.0")
 }
+
+// Keep one reviewed inventory for the repository, offline reader and CI.
+val inventory = rootProject.file("licenses/dependencies.txt")
+val runtimeModules = providers.provider { configurations.getByName("releaseRuntimeClasspath") }
+val verifyLicenses by tasks.registering {
+    group = "verification"
+    description = "Require reviewed license entries for every release runtime artifact."
+    inputs.file(inventory)
+    listOf(rootProject.file("LICENSE"), rootProject.file("licenses/Apache-2.0.txt"),
+        rootProject.file("ASSETS.md"), rootProject.file("THIRD_PARTY_NOTICES.md")).forEach { inputs.file(it) }
+    doLast {
+        val records = inventory.readLines()
+        require(records.all { it.matches(Regex("""[^: ]+:[^: ]+:[^: ]+ Apache-2\.0""")) }) {
+            "Review the license and bundle its text before adding a new license type."
+        }
+        val reviewed = records.map { it.substringBefore(' ') }.toSet()
+        check(reviewed.size == records.size) { "Duplicate module in licenses/dependencies.txt" }
+        val resolved = runtimeModules.get().resolvedConfiguration.resolvedArtifacts
+            .map { it.moduleVersion.id.toString() }.toSet()
+        check(reviewed == resolved) {
+            "License review required. New or changed: ${resolved - reviewed}. Removed: ${reviewed - resolved}"
+        }
+    }
+}
+
+val legalAssets = layout.buildDirectory.dir("generated/polarisLegal")
+val prepareLicenses by tasks.registering(Sync::class) {
+    dependsOn(verifyLicenses)
+    from(rootProject.projectDir) {
+        include("LICENSE", "THIRD_PARTY_NOTICES.md", "ASSETS.md")
+        into("legal")
+    }
+    from(rootProject.file("licenses")) { into("legal") }
+    into(legalAssets)
+}
+android.sourceSets.getByName("main").assets.srcDir(prepareLicenses)
+tasks.named("preBuild") { dependsOn(prepareLicenses) }
