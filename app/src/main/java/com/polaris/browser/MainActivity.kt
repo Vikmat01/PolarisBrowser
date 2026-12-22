@@ -109,6 +109,7 @@ class MainActivity : Activity() {
 
     internal var statusTop = 0
     private var navBottom = 0
+    private var tappableBottom = 0
     private var navLeft = 0
     private var navRight = 0
     private val handleHeight get() = dp(30)
@@ -465,6 +466,7 @@ class MainActivity : Activity() {
             navLeft = nav.left
             navRight = nav.right
             navBottom = nav.bottom
+            tappableBottom = wi.getInsets(WindowInsetsCompat.Type.tappableElement()).bottom
             imeBottom = wi.getInsets(WindowInsetsCompat.Type.ime()).bottom
             layoutInsets()
             if (::glassBar.isInitialized) { glassBar.setHidden(barMode == 2 || imeBottom > 0); updateHandle() }
@@ -511,7 +513,7 @@ class MainActivity : Activity() {
     private fun layoutPage() {
         val full = videoFrame != null
         val safe = PageInsets.resolve(navLeft, navRight, navBottom, imeBottom,
-            if (barMode == 2) handleHeight else 0, full)
+            if (barMode == 2) handleHeight else 0, full, tappableBottom)
         val top = if (full || edgeHome) 0 else statusTop
         val lp = swipe.layoutParams as FrameLayout.LayoutParams
         if (lp.topMargin == top && lp.bottomMargin == safe.bottom &&
