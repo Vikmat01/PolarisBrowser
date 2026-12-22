@@ -109,6 +109,9 @@ class MainActivity : Activity() {
 
     internal var statusTop = 0
     private var navBottom = 0
+    private var navLeft = 0
+    private var navRight = 0
+    private val handleHeight get() = dp(30)
     private var imeBottom = 0
     private var barMode = 0 // 0 full, 1 mini capsule, 2 hidden by swipe
     private var barHandle: View? = null
@@ -454,11 +457,14 @@ class MainActivity : Activity() {
         buildBar()
 
         root.setOnApplyWindowInsetsListener { _, ins ->
-            val wi = WindowInsetsCompat.toWindowInsetsCompat(ins)
+            val wi = WindowInsetsCompat.toWindowInsetsCompat(ins, root)
             val sides = wi.getInsets(WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.navigationBars())
             sideInset = maxOf(sides.left, sides.right)
             statusTop = wi.getInsets(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout()).top
-            navBottom = wi.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+            val nav = wi.getInsets(WindowInsetsCompat.Type.navigationBars())
+            navLeft = nav.left
+            navRight = nav.right
+            navBottom = nav.bottom
             imeBottom = wi.getInsets(WindowInsetsCompat.Type.ime()).bottom
             layoutInsets()
             if (::glassBar.isInitialized) { glassBar.setHidden(barMode == 2 || imeBottom > 0); updateHandle() }
@@ -502,13 +508,24 @@ class MainActivity : Activity() {
 
     private var edgeHome = false
 
+    private fun layoutPage() {
+        val full = videoFrame != null
+        val safe = PageInsets.resolve(navLeft, navRight, navBottom, imeBottom,
+            if (barMode == 2) handleHeight else 0, full)
+        val top = if (full || edgeHome) 0 else statusTop
+        val lp = swipe.layoutParams as FrameLayout.LayoutParams
+        if (lp.topMargin == top && lp.bottomMargin == safe.bottom &&
+            lp.leftMargin == safe.left && lp.rightMargin == safe.right) return
+        lp.setMargins(safe.left, top, safe.right, safe.bottom)
+        swipe.requestLayout()
+    }
+
     private fun layoutInsets() {
         val full = videoFrame != null
         edgeHome = split.other == null && cur?.isHome == true
         (statusScrim.layoutParams as FrameLayout.LayoutParams).height = if (full) 0 else statusTop
         statusScrim.requestLayout()
-        (swipe.layoutParams as FrameLayout.LayoutParams).topMargin = if (full || edgeHome) 0 else statusTop
-        swipe.requestLayout()
+        layoutPage()
         (progress.layoutParams as FrameLayout.LayoutParams).topMargin = statusTop
         progress.requestLayout()
         val lpw = barWrap.layoutParams as FrameLayout.LayoutParams
@@ -698,6 +715,7 @@ class MainActivity : Activity() {
     /** Small pill at the bottom edge while the bar is swiped away: swipe up or tap to bring it back. */
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     private fun updateHandle() {
+        layoutPage()
         val want = barMode == 2 && imeBottom == 0 && videoFrame == null
         if (want && barHandle == null) {
             val h = FrameLayout(this)
@@ -718,7 +736,7 @@ class MainActivity : Activity() {
                 }
             }
             h.alpha = 0f
-            root.addView(h, FrameLayout.LayoutParams(dp(150), dp(30), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = navBottom })
+            root.addView(h, FrameLayout.LayoutParams(dp(150), handleHeight, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = navBottom })
             h.animate().alpha(1f).setStartDelay(180).setDuration(220).start()
             barHandle = h
         } else if (!want && barHandle != null) {
