@@ -91,6 +91,12 @@ class SettingsActivity : Activity() {
             item("Стекло", glassLevels.first { it.first == prefs.glass }.second) {
                 choose("Стекло", glassLevels, prefs.glass) { prefs.glass = it; render() }
             }
+            val modes = listOf("auto" to "Авто", "gestures" to "Жесты · до края экрана",
+                "buttons" to "Кнопки · с отступом")
+            val mode = modes.firstOrNull { it.first == prefs.navigationMode } ?: modes.first()
+            item("Системная навигация", mode.second) {
+                choose("Системная навигация", modes, mode.first) { prefs.navigationMode = it; render() }
+            }
             val bgName = if (prefs.homeBgVer > 0) "Своё фото" else "Сияние"
             item("Фон главной", bgName) {
                 val opts = mutableListOf("aurora" to "Северное сияние", "pick" to "Выбрать изображение…")

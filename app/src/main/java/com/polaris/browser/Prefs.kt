@@ -7,6 +7,10 @@ import androidx.core.content.edit
 class Prefs(ctx: Context) {
     val sp: SharedPreferences = ctx.getSharedPreferences("polaris", Context.MODE_PRIVATE)
 
+    var navigationMode: String
+        get() = sp.getString("navigationMode", "auto") ?: "auto"
+        set(v) = sp.edit { putString("navigationMode", v) }
+
     var engine: String
         get() = sp.getString("engine", "google")!!.let { e -> if (ENGINES.any { it.first == e }) e else "google" }
         set(v) = sp.edit { putString("engine", v) }
