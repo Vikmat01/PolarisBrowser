@@ -4,6 +4,17 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class PageInsetsTest {
+    @Test fun nonzeroTappableGestureAreaDoesNotCreateStrip() {
+        val area = PageInsets.buttonArea("auto", 78, 78, 108)
+        assertEquals(0, PageInsets.resolve(0, 0, 78, 0, 90, false, area).bottom)
+        assertEquals(144, PageInsets.buttonArea("auto", 144, 144, 108))
+    }
+
+    @Test fun explicitChoiceOverridesUnreliableSystemMetrics() {
+        assertEquals(0, PageInsets.buttonArea("gestures", 144, 144, 108))
+        assertEquals(78, PageInsets.buttonArea("buttons", 78, 0, 108))
+    }
+
     @Test fun gestureIndicatorNeverCreatesABottomStrip() {
         for (height in listOf(0, 48, 78, 96)) {
             for (handle in listOf(0, 90)) {

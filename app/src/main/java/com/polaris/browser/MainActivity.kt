@@ -110,6 +110,7 @@ class MainActivity : Activity() {
     internal var statusTop = 0
     private var navBottom = 0
     private var tappableBottom = 0
+    private var navigationMode = "auto"
     private var navLeft = 0
     private var navRight = 0
     private val handleHeight get() = dp(30)
@@ -218,6 +219,8 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        navigationMode = prefs.navigationMode
+        layoutPage()
         Effects.configure(this, prefs.effects)
         Effects.onChange = ::updateEffects
         stopMetrics = Effects.observe(window)
@@ -467,7 +470,8 @@ class MainActivity : Activity() {
             navRight = nav.right
             navBottom = nav.bottom
             tappableBottom = wi.getInsets(WindowInsetsCompat.Type.tappableElement()).bottom
-            imeBottom = wi.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            imeBottom = if (wi.isVisible(WindowInsetsCompat.Type.ime()))
+                wi.getInsets(WindowInsetsCompat.Type.ime()).bottom else 0
             layoutInsets()
             if (::glassBar.isInitialized) { glassBar.setHidden(barMode == 2 || imeBottom > 0); updateHandle() }
             ins
@@ -512,8 +516,9 @@ class MainActivity : Activity() {
 
     private fun layoutPage() {
         val full = videoFrame != null
+        val buttons = PageInsets.buttonArea(navigationMode, navBottom, tappableBottom, dp(36))
         val safe = PageInsets.resolve(navLeft, navRight, navBottom, imeBottom,
-            if (barMode == 2) handleHeight else 0, full, tappableBottom)
+            if (barMode == 2) handleHeight else 0, full, buttons)
         val top = if (full || edgeHome) 0 else statusTop
         val lp = swipe.layoutParams as FrameLayout.LayoutParams
         if (lp.topMargin == top && lp.bottomMargin == safe.bottom &&
