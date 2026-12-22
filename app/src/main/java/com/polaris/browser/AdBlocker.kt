@@ -35,9 +35,8 @@ object AdBlocker {
         "https://easylist.to/easylist/easylist.txt",
     )
 
-    private fun seed(ctx: Context) = ctx.assets.open("adblock_seed.txt").bufferedReader().useLines {
-        it.map(String::trim).filter(String::isNotEmpty).toSet()
-    }
+    private fun initialRules(ctx: Context, cached: String, asset: String): List<String> =
+        read(ctx, cached).ifEmpty { ctx.assets.open(asset).bufferedReader().use { it.readLines() } }
 
     private fun cache(ctx: Context, name: String) = android.util.AtomicFile(File(ctx.filesDir, name))
 
@@ -63,12 +62,13 @@ object AdBlocker {
         val app = ctx.applicationContext
         thread(name = "adblock-init") {
             synchronized(lock) {
-                parse(read(app, "filters.txt"), seed(app))
-                privacy = domains(read(app, "privacy.txt"))
+                parse(initialRules(app, "filters.txt", "adblock_seed.txt"))
+                privacy = domains(initialRules(app, "privacy.txt", "privacy_seed.txt"))
                 loadLocal(read(app, "custom.txt"))
             }
             val now = System.currentTimeMillis()
             if (ads.size == 0 || !File(app.filesDir, "filters.txt").exists() || now - prefs.listsUpdated > WEEK || privacy.size == 0 ||
+                !File(app.filesDir, "privacy.txt").exists() ||
                 now - prefs.sp.getLong("privacyUpdated", 0) > WEEK) update(app, prefs, null)
         }
     }
@@ -175,7 +175,7 @@ object AdBlocker {
                         require(lines.count { it.startsWith("||") } > 500)
                         synchronized(lock) {
                             write(app, "filters.txt", lines)
-                            parse(lines, seed(app))
+                            parse(lines)
                         }
                         prefs.listsUpdated = System.currentTimeMillis()
                         adsOk = true
@@ -202,8 +202,8 @@ object AdBlocker {
 
     private val SIMPLE_SEL = Regex("^[#.\\[a-zA-Z][^{}]*$")
 
-    private fun parse(lines: List<String>, seed: Set<String>) {
-        val rules = DomainRules(seed)
+    private fun parse(lines: List<String>) {
+        val rules = DomainRules()
         val generic = StringBuilder()
         val site = HashMap<String, StringBuilder>()
         for (raw in lines) {

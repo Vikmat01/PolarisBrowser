@@ -52,4 +52,4 @@ https://creativecommons.org/licenses/by/3.0/
 https://forums.lanik.us/viewforum.php?f=102
 https://easylist-downloads.adblockplus.org/ruadlist+easylist.txt
 
-Встроенный начальный список доменов описан отдельно в ASSETS.md.
+Начальные правила EasyList и EasyPrivacy распространяются по GNU GPL версии 3. Источники и изменения описаны в ASSETS.md.

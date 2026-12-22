@@ -1,0 +1,45 @@
+! easyprivacy/easyprivacy_thirdparty.txt
+||ade.googlesyndication.com^
+||adfox.yandex.ru^
+||adsdk.yandex.ru^
+||analytics-sg.tiktok.com^
+||analytics.facebook.com^$third-party
+||analytics.google.com^$third-party
+||analytics.mobile.yandex.net^
+||analytics.pinterest.com^$third-party
+||analytics.tiktok.com^
+||analytics.yahoo.com^
+||appmetrica.yandex.com^$third-party
+||awaps.yandex.net^
+||bat.bing.com^
+||bs.yandex.ru^
+||counter.rambler.ru^
+||ct.pinterest.com^
+||hm.baidu.com^$third-party
+||mc.yandex.com^
+||mc.yandex.ru^
+||outbrain.com^$third-party
+||taboola.com^$third-party
+||td.doubleclick.net^
+||top-fwz1.mail.ru^
+||tr.snapchat.com^
+||video-ad-stats.googlesyndication.com^
+||yandexadexchange.net^
+! easyprivacy/easyprivacy_thirdparty_international.txt
+||awaps.yandex.ru^
+! easyprivacy/easyprivacy_trackingservers_international.txt
+||adx.com.ru^$third-party
+||lentainform.com^$third-party
+||relap.io^$third-party
+! easyprivacy/easyprivacy_trackingservers_thirdparty.txt
+||adfox.ru^$third-party
+||advertising.com^$third-party
+||chartbeat.net^$third-party
+||criteo.com^$third-party
+||criteo.net^$third-party
+||googleadservices.com^$third-party
+||hotjar.com^$third-party
+||hybrid.ai^$third-party
+||media.net^$third-party
+||mouseflow.com^$third-party
+||scorecardresearch.com^$third-party
