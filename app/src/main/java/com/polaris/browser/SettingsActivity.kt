@@ -229,6 +229,7 @@ class SettingsActivity : Activity() {
                     Performance.menu(this@SettingsActivity)
                 }
             }
+            item("Лицензии открытого ПО", "Библиотеки, фильтры и авторы · офлайн") { showLicenses() }
             item("Страница проекта", "github.com/${Updater.REPO}") {
                 startActivity(Intent(this@SettingsActivity, MainActivity::class.java).setAction(Intent.ACTION_VIEW)
                     .setData("https://github.com/${Updater.REPO}".toUri()))
