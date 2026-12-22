@@ -95,7 +95,10 @@ class SettingsActivity : Activity() {
                 "buttons" to "Кнопки · с отступом")
             val mode = modes.firstOrNull { it.first == prefs.navigationMode } ?: modes.first()
             item("Системная навигация", mode.second) {
-                choose("Системная навигация", modes, mode.first) { prefs.navigationMode = it; render() }
+                choose("Системная навигация", modes, mode.first, hint = getString(R.string.navigation_hint)) {
+                    prefs.navigationMode = it
+                    render()
+                }
             }
             val bgName = if (prefs.homeBgVer > 0) "Своё фото" else "Сияние"
             item("Фон главной", bgName) {
@@ -468,8 +471,16 @@ class SettingsActivity : Activity() {
         list.addView(box, lp(MATCH, WRAP))
     }
 
-    private fun choose(title: String, options: List<Pair<String, String>>, cur: String, on: (String) -> Unit) {
+    private fun choose(title: String, options: List<Pair<String, String>>, cur: String,
+                       hint: String? = null, on: (String) -> Unit) {
         val s = GlassSheet(this).title(title)
+        if (hint != null) {
+            s.content.addView(label(this, hint, 14f, p.dim).apply {
+                maxLines = Int.MAX_VALUE
+                setLineSpacing(dp(2).toFloat(), 1f)
+                setPadding(dp(12), dp(4), dp(12), dp(12))
+            })
+        }
         options.forEach { (k, n) ->
             s.row(if (k == cur) Ic.STAR else null, n, color = if (k == cur) p.accent else p.text) { s.dismiss(); on(k) }
         }
