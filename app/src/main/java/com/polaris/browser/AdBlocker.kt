@@ -94,7 +94,7 @@ object AdBlocker {
     }
 
     fun importCustom(ctx: Context, input: java.io.InputStream, filename: String): Int {
-        val name = filename.filter { it >= ' ' && it !in '\u202a'..'\u202e' }.trim().take(80).ifEmpty { "Фильтры" }
+        val name = filename.filter { it >= ' ' && it !in '\u202a'..'\u202e' }.trim().take(80).ifEmpty { tr(R.string.ui_filters) }
         val lines = linkedSetOf<String>()
         val next = DomainRules()
         var bytes = 0

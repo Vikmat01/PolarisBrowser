@@ -1,12 +1,13 @@
 package com.polaris.browser
 
-internal enum class Quality(val key: String, val label: String, val fps: Int) {
-    ECO("eco", "Экономичное", 30),
-    BALANCED("balanced", "Сбалансированное", 60),
-    HIGH("high", "Максимальное", 120);
+internal enum class Quality(val key: String, private val labelId: Int, val fps: Int) {
+    ECO("eco", R.string.ui_economy, 30),
+    BALANCED("balanced", R.string.ui_balanced, 60),
+    HIGH("high", R.string.ui_maximum, 120);
 
+    val label get() = tr(labelId)
     companion object {
-        val choices = listOf("auto" to "Автоматически") + entries.reversed().map { it.key to it.label }
+        val choices get() = listOf("auto" to tr(R.string.ui_automatic)) + entries.reversed().map { it.key to it.label }
     }
 }
 

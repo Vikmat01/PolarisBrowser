@@ -53,7 +53,7 @@ internal class SplitTabs(private val a: MainActivity) {
             }, lp(0, MATCH, 1f))
             header.addView(iconButton(a, Ic.CLOSE, 34, 16) {
                 a.selectTab(if (tab === left) right else left)
-            }.apply { contentDescription = "Убрать из разделённого экрана" })
+            }.apply { contentDescription = tr(R.string.ui_remove_from_split_screen) })
             pane.addView(header, lp(MATCH, a.dp(34)))
             pane.addView(web, lp(MATCH, 0, 1f))
             row.addView(pane, lp(0, MATCH, 1f).apply { if (tab === left) marginEnd = a.dp(3) })

@@ -13,6 +13,6 @@ object Astra {
     fun ask(ctx: Context, title: String, url: String, text: String) {
         val i = Intent(ACTION).setPackage(PKG).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             .putExtra("kind", "page").putExtra("title", title).putExtra("url", url).putExtra("text", text)
-        try { ctx.startActivity(i) } catch (_: Exception) { toast(ctx, "Обнови Astra AI, чтобы спрашивать её о страницах") }
+        try { ctx.startActivity(i) } catch (_: Exception) { toast(ctx, tr(R.string.ui_update_astra_ai_to_ask_about_pages)) }
     }
 }

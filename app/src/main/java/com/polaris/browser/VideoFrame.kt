@@ -56,7 +56,7 @@ open class VideoFrame(val act: Activity) : FrameLayout(act) {
         addView(indicator, LayoutParams(WRAP, WRAP, Gravity.CENTER))
         // Expose alternatives to the two vertical swipes without intercepting page taps.
         fun action(label: Int, change: () -> Unit) {
-            ViewCompat.addAccessibilityAction(this, act.getString(label)) { _, _ ->
+            ViewCompat.addAccessibilityAction(this, tr(label)) { _, _ ->
                 change()
                 postDelayed({ indicator.visibility = GONE }, 600)
                 true

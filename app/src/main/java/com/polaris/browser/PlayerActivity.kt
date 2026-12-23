@@ -108,8 +108,8 @@ class PlayerActivity : Activity() {
                 val p = player ?: return false
                 val w = frame.width
                 when {
-                    e.x < w * 0.4f -> { p.seekTo((p.currentPosition - 10_000).coerceAtLeast(0)); frame.show(VideoFrame.REW, "−10 с") }
-                    e.x > w * 0.6f -> { p.seekTo(p.currentPosition + 10_000); frame.show(VideoFrame.FFWD, "+10 с") }
+                    e.x < w * 0.4f -> { p.seekTo((p.currentPosition - 10_000).coerceAtLeast(0)); frame.show(VideoFrame.REW, tr(R.string.ui_10_s)) }
+                    e.x > w * 0.6f -> { p.seekTo(p.currentPosition + 10_000); frame.show(VideoFrame.FFWD, tr(R.string.ui_10_s_193)) }
                     else -> { if (p.isPlaying) p.pause() else p.play() }
                 }
                 frame.postDelayed({ frame.indicator.visibility = View.GONE }, 600)
@@ -167,7 +167,7 @@ class PlayerActivity : Activity() {
                 if (state == Player.STATE_ENDED) prefs.sp.edit { remove(key) }
             }
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                toast(this@PlayerActivity, "Не удалось воспроизвести: ${error.errorCodeName}")
+                toast(this@PlayerActivity, tr(R.string.ui_playback_failed, error.errorCodeName))
             }
         })
         p.prepare()
@@ -195,9 +195,9 @@ class PlayerActivity : Activity() {
         pv.resizeMode = resizeMode
         updatePip()
         frame.show(Ic.DESKTOP, when (resizeMode) {
-            AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> "Заполнить"
-            AspectRatioFrameLayout.RESIZE_MODE_FILL -> "Растянуть"
-            else -> "Вписать"
+            AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> tr(R.string.ui_fill)
+            AspectRatioFrameLayout.RESIZE_MODE_FILL -> tr(R.string.ui_stretch)
+            else -> tr(R.string.ui_fit)
         })
         frame.postDelayed({ frame.indicator.visibility = View.GONE }, 800)
     }
@@ -221,7 +221,7 @@ class PlayerActivity : Activity() {
     private fun updatePip() { try { setPictureInPictureParams(pipParams()) } catch (_: Exception) {} }
 
     private fun pip() {
-        try { enterPictureInPictureMode(pipParams()) } catch (_: Exception) { toast(this, "Картинка в картинке недоступна") }
+        try { enterPictureInPictureMode(pipParams()) } catch (_: Exception) { toast(this, tr(R.string.ui_picture_in_picture_unavailable)) }
     }
 
     override fun onUserLeaveHint() {

@@ -103,12 +103,12 @@ class GMBridge(private val act: MainActivity, private val web: WebView, private 
 // ───────────────────────── install ─────────────────────────
 
 fun MainActivity.offerInstall(url: String) {
-    toast(this, "Загружаю скрипт…")
+    toast(this, tr(R.string.ui_loading_script))
     thread {
         val src = UserScripts.fetch(url)
         val s = src?.let { UserScripts.parse(it, url) }
         main.post {
-            if (s == null) { toast(this, "Это не похоже на юзерскрипт или стиль"); return@post }
+            if (s == null) { toast(this, tr(R.string.ui_this_is_not_a_recognized_userscript_or)); return@post }
             showInstall(s)
         }
     }
@@ -117,24 +117,24 @@ fun MainActivity.offerInstall(url: String) {
 fun MainActivity.showInstall(s: UScript) {
     val p = Palette.cur
     val existing = scripts.find(s.name, s.namespace)
-    val what = if (s.isStyle) "стиль" else "скрипт"
-    val sheet = GlassSheet(this).title(if (existing != null) "Обновить $what?" else "Установить $what?")
+    val what = if (s.isStyle) tr(R.string.ui_style) else tr(R.string.ui_script)
+    val sheet = GlassSheet(this).title(if (existing != null) tr(R.string.ui_update, what) else tr(R.string.ui_install, what))
     val box = vbox(this).apply { setPadding(dp(8), 0, dp(8), dp(6)) }
-    box.addView(label(this, s.name, 17f, p.text, true).apply { maxLines = 2 })
-    val ver = listOfNotNull(s.version.ifEmpty { null }?.let { "версия $it" },
-        existing?.version?.takeIf { it.isNotEmpty() && it != s.version }?.let { "сейчас $it" }).joinToString(" · ")
+    box.addView(label(this, s.displayName, 17f, p.text, true).apply { maxLines = 2 })
+    val ver = listOfNotNull(s.version.ifEmpty { null }?.let { tr(R.string.ui_version, it) },
+        existing?.version?.takeIf { it.isNotEmpty() && it != s.version }?.let { tr(R.string.ui_current, it) }).joinToString(" · ")
     if (ver.isNotEmpty()) box.addView(label(this, ver, 13f, p.dim).apply { setPadding(0, dp(3), 0, 0) })
     if (s.description.isNotEmpty()) box.addView(label(this, s.description, 14f, p.dim).apply { maxLines = 4; setPadding(0, dp(8), 0, 0) })
     fun section(title: String, items: List<String>) {
         if (items.isEmpty()) return
         box.addView(label(this, title, 12.5f, p.dim, true).apply { setPadding(0, dp(14), 0, dp(4)) })
-        box.addView(label(this, items.take(6).joinToString("\n") + if (items.size > 6) "\n… и ещё ${items.size - 6}" else "", 13.5f, p.text)
+        box.addView(label(this, items.take(6).joinToString("\n") + if (items.size > 6) tr(R.string.ui_n_and_more, items.size - 6) else "", 13.5f, p.text)
             .apply { maxLines = 8; typeface = Typeface.MONOSPACE })
     }
-    section("РАБОТАЕТ НА", s.matches.map { if (it == "*" || it == "<all_urls>") "все сайты" else it })
-    if (!s.isStyle) section("ДОСТУП", s.grants.filter { it != "none" }.map { grantName(it) }.distinct())
-    box.addView(label(this, if (s.isStyle) "Стиль меняет только внешний вид сайтов."
-        else "Скрипт получает полный доступ к страницам, на которых работает, включая то, что вы на них вводите. Ставьте только из источников, которым доверяете.",
+    section(tr(R.string.ui_runs_on), s.matches.map { if (it == "*" || it == "<all_urls>") tr(R.string.ui_all_sites_238) else it })
+    if (!s.isStyle) section(tr(R.string.ui_access), s.grants.filter { it != "none" }.map { grantName(it) }.distinct())
+    box.addView(label(this, if (s.isStyle) tr(R.string.ui_styles_change_only_how_sites_look)
+        else tr(R.string.ui_scripts_have_full_access_to_the_pages),
         12.5f, p.dim).apply { maxLines = 5; setPadding(0, dp(14), 0, dp(12)) })
     sheet.content.addView(ScrollView(this).apply { addView(box) }, lp(MATCH, WRAP))
     val row = hbox(this)
@@ -147,24 +147,24 @@ fun MainActivity.showInstall(s: UScript) {
         setOnClickListener { on() }
         pressable(0.95f)
     }
-    row.addView(btn("Отмена", false) { sheet.dismiss() }, lp(0, dp(48), 1f).apply { marginEnd = dp(8) })
-    row.addView(btn(if (existing != null) "Обновить" else "Установить", true) {
+    row.addView(btn(tr(R.string.ui_cancel), false) { sheet.dismiss() }, lp(0, dp(48), 1f).apply { marginEnd = dp(8) })
+    row.addView(btn(if (existing != null) tr(R.string.ui_update_242) else tr(R.string.ui_install_243), true) {
         scripts.save(s); reloadScripts(); sheet.dismiss()
-        toast(this, if (existing != null) "Обновлено: ${s.name}" else "Установлено: ${s.name}")
+        toast(this, if (existing != null) tr(R.string.ui_updated, s.displayName) else tr(R.string.ui_installed, s.displayName))
     }, lp(0, dp(48), 1f))
     sheet.content.addView(row, lp(MATCH, WRAP))
     sheet.show()
 }
 
 private fun grantName(g: String) = when (g.removePrefix("GM_").removePrefix("GM.")) {
-    "xmlhttpRequest", "xmlHttpRequest" -> "Запросы к любым сайтам"
-    "setValue", "getValue", "deleteValue", "listValues" -> "Хранение своих настроек"
-    "addStyle" -> "Изменение оформления"
-    "openInTab" -> "Открытие вкладок"
-    "setClipboard" -> "Запись в буфер обмена"
-    "registerMenuCommand" -> "Команды в меню"
-    "notification" -> "Уведомления"
-    "unsafeWindow" -> "Доступ к коду страницы"
+    "xmlhttpRequest", "xmlHttpRequest" -> tr(R.string.ui_requests_to_any_site)
+    "setValue", "getValue", "deleteValue", "listValues" -> tr(R.string.ui_store_preferences)
+    "addStyle" -> tr(R.string.ui_change_appearance)
+    "openInTab" -> tr(R.string.ui_open_tabs)
+    "setClipboard" -> tr(R.string.ui_write_to_clipboard)
+    "registerMenuCommand" -> tr(R.string.ui_menu_commands)
+    "notification" -> tr(R.string.ui_notifications)
+    "unsafeWindow" -> tr(R.string.ui_access_page_code)
     else -> g
 }
 
@@ -172,7 +172,7 @@ private fun grantName(g: String) = when (g.removePrefix("GM_").removePrefix("GM.
 
 fun MainActivity.showScripts() {
     val p = Palette.cur
-    val s = GlassSheet(this, fullHeight = true).title("Расширения")
+    val s = GlassSheet(this, fullHeight = true).title(tr(R.string.ui_extensions))
     val list = vbox(this)
     val scroll = ScrollView(this).apply { addView(list) }
     lateinit var render: () -> Unit
@@ -181,8 +181,8 @@ fun MainActivity.showScripts() {
         val all = scripts.all()
         val url = cur?.url ?: ""
         if (all.isEmpty()) {
-            list.addView(label(this, "Пока ничего не установлено.\n\nЮзерскрипты добавляют сайтам функции, стили меняют их вид. " +
-                    "Откройте каталог ниже и нажмите «Установить» у нужного скрипта — Polaris предложит его поставить.", 14.5f, p.dim)
+            list.addView(label(this, tr(R.string.ui_nothing_installed_yet_n_nuserscripts_add_features) +
+                    tr(R.string.ui_open_the_catalog_below_and_tap_install), 14.5f, p.dim)
                 .apply { maxLines = 10; setPadding(dp(10), dp(10), dp(10), dp(16)) })
         }
         all.forEachIndexed { i, sc ->
@@ -199,10 +199,10 @@ fun MainActivity.showScripts() {
                 background = rounded(this@showScripts, p.field, 10f)
             }, lp(dp(36), dp(36)).apply { marginEnd = dp(12) })
             val col = vbox(this)
-            col.addView(label(this, sc.name, 15.5f, p.text).apply { maxLines = 1 })
+            col.addView(label(this, sc.displayName, 15.5f, p.text).apply { maxLines = 1 })
             val here = sc.enabled && UserScripts.matches(sc, url)
             val sub = listOfNotNull(sc.version.ifEmpty { null }?.let { "v$it" },
-                if (here) "работает на этой странице" else siteSummary(sc)).joinToString(" · ")
+                if (here) tr(R.string.ui_active_on_this_page) else siteSummary(sc)).joinToString(" · ")
             col.addView(label(this, sub, 12.5f, if (here) 0xFF2FBF71.toInt() else p.dim).apply { maxLines = 1; setPadding(0, dp(2), 0, 0) })
             r.addView(col, lp(0, WRAP, 1f))
             val sw = Switch(this).apply { isChecked = sc.enabled; tintSwitch(this) }
@@ -224,13 +224,13 @@ fun MainActivity.showScripts() {
         pressable(0.95f)
     }
     val r1 = hbox(this)
-    r1.addView(pill("Скрипты", Ic.SEARCH) { s.dismiss(); newTab("https://greasyfork.org/ru", cur?.incognito == true) }, lp(0, dp(46), 1f).apply { marginEnd = dp(8) })
-    r1.addView(pill("Стили", Ic.PALETTE) { s.dismiss(); newTab("https://userstyles.world/", cur?.incognito == true) }, lp(0, dp(46), 1f))
+    r1.addView(pill(tr(R.string.ui_scripts), Ic.SEARCH) { s.dismiss(); newTab("https://greasyfork.org/${interfaceLanguage}", cur?.incognito == true) }, lp(0, dp(46), 1f).apply { marginEnd = dp(8) })
+    r1.addView(pill(tr(R.string.ui_styles), Ic.PALETTE) { s.dismiss(); newTab("https://userstyles.world/", cur?.incognito == true) }, lp(0, dp(46), 1f))
     actions.addView(r1, lp(MATCH, WRAP).apply { bottomMargin = dp(8) })
     val r2 = hbox(this)
-    r2.addView(pill("По ссылке", Ic.ADD) { addByLink() }, lp(0, dp(46), 1f).apply { marginEnd = dp(8) })
-    r2.addView(pill("Свой", Ic.TEXT) { s.dismiss(); editScript(null) }, lp(0, dp(46), 1f).apply { marginEnd = dp(8) })
-    r2.addView(pill("Обновить", Ic.REFRESH) { checkUpdates() }, lp(0, dp(46), 1f))
+    r2.addView(pill(tr(R.string.ui_from_url), Ic.ADD) { addByLink() }, lp(0, dp(46), 1f).apply { marginEnd = dp(8) })
+    r2.addView(pill(tr(R.string.ui_custom_261), Ic.TEXT) { s.dismiss(); editScript(null) }, lp(0, dp(46), 1f).apply { marginEnd = dp(8) })
+    r2.addView(pill(tr(R.string.ui_update_242), Ic.REFRESH) { checkUpdates() }, lp(0, dp(46), 1f))
     actions.addView(r2, lp(MATCH, WRAP))
     s.content.addView(actions, lp(MATCH, WRAP))
     render()
@@ -239,28 +239,28 @@ fun MainActivity.showScripts() {
 
 private fun siteSummary(sc: UScript): String {
     val m = sc.matches
-    if (m.any { it == "*" || it == "<all_urls>" || it.startsWith("*://*/") || it == "http*://*" }) return "все сайты"
+    if (m.any { it == "*" || it == "<all_urls>" || it.startsWith("*://*/") || it == "http*://*" }) return tr(R.string.ui_all_sites_238)
     val hosts = m.map { it.substringAfter("://").substringBefore("/").removePrefix("*.").ifEmpty { it } }.distinct()
-    return if (hosts.size == 1) hosts[0] else "${hosts.size} сайтов"
+    return if (hosts.size == 1) hosts[0] else tr(R.string.ui_sites, hosts.size)
 }
 
 private fun MainActivity.showScriptDetails(sc: UScript, changed: () -> Unit) {
     val p = Palette.cur
-    val sheet = GlassSheet(this).title(sc.name)
+    val sheet = GlassSheet(this).title(sc.displayName)
     if (sc.description.isNotEmpty()) sheet.content.addView(label(this, sc.description, 14f, p.dim).apply { maxLines = 4; setPadding(dp(10), 0, dp(10), dp(8)) })
-    sheet.content.addView(label(this, "Сайты: " + sc.matches.take(4).joinToString(", ") + if (sc.matches.size > 4) "…" else "", 13f, p.dim)
+    sheet.content.addView(label(this, tr(R.string.ui_sites_263) + sc.matches.take(4).joinToString(", ") + if (sc.matches.size > 4) "…" else "", 13f, p.dim)
         .apply { maxLines = 3; setPadding(dp(10), 0, dp(10), dp(8)) })
-    if (sc.updateUrl.startsWith("http")) sheet.row(Ic.REFRESH, "Проверить обновление") {
+    if (sc.updateUrl.startsWith("http")) sheet.row(Ic.REFRESH, tr(R.string.ui_check_for_updates)) {
         sheet.dismiss()
         thread {
             val src = UserScripts.fetch(sc.updateUrl); val n = src?.let { UserScripts.parse(it, sc.updateUrl) }
-            main.post { if (n == null) toast(this, "Не удалось загрузить") else if (n.version == sc.version && n.source == sc.source) toast(this, "Уже последняя версия") else showInstall(n) }
+            main.post { if (n == null) toast(this, tr(R.string.ui_could_not_load)) else if (n.version == sc.version && n.source == sc.source) toast(this, tr(R.string.ui_already_up_to_date)) else showInstall(n) }
         }
     }
-    if (!sc.isStyle) sheet.row(Ic.TEXT, "Редактировать код") { sheet.dismiss(); editScript(sc) }
-    sheet.row(Ic.TRASH, "Удалить", color = 0xFFE5484D.toInt()) {
+    if (!sc.isStyle) sheet.row(Ic.TEXT, tr(R.string.ui_edit_code)) { sheet.dismiss(); editScript(sc) }
+    sheet.row(Ic.TRASH, tr(R.string.ui_delete), color = 0xFFE5484D.toInt()) {
         sheet.dismiss()
-        confirm("Удалить «${sc.name}»?", "Его настройки тоже удалятся.", "Удалить", "Отмена", danger = true, onYes = {
+        confirm(tr(R.string.ui_delete_269, sc.displayName), tr(R.string.ui_its_settings_will_also_be_deleted), tr(R.string.ui_delete), tr(R.string.ui_cancel), danger = true, onYes = {
             scripts.delete(sc.id)
             getSharedPreferences("gm_values", 0).edit { getSharedPreferences("gm_values", 0).all.keys.filter { it.startsWith("${sc.id}|") }.forEach { remove(it) } }
             reloadScripts(); changed()
@@ -271,7 +271,7 @@ private fun MainActivity.showScriptDetails(sc: UScript, changed: () -> Unit) {
 
 private fun MainActivity.addByLink() {
     val p = Palette.cur
-    val sheet = GlassSheet(this).title("Добавить по ссылке")
+    val sheet = GlassSheet(this).title(tr(R.string.ui_add_from_url))
     val f = EditText(this).apply {
         hint = "https://…/script.user.js"; setSingleLine(); setTextColor(p.text); setHintTextColor(p.dim)
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
@@ -280,9 +280,9 @@ private fun MainActivity.addByLink() {
         if (clip != null && clip.startsWith("http") && clip.length < 600) setText(clip)
     }
     sheet.content.addView(f, lp(MATCH, WRAP).apply { bottomMargin = dp(10) })
-    sheet.row(Ic.DOWNLOAD, "Загрузить", color = p.accent) {
+    sheet.row(Ic.DOWNLOAD, tr(R.string.ui_load), color = p.accent) {
         val u = f.text.toString().trim()
-        if (!u.startsWith("http")) { toast(this, "Нужна ссылка http(s)"); return@row }
+        if (!u.startsWith("http")) { toast(this, tr(R.string.ui_enter_an_http_or_https_link)); return@row }
         sheet.dismiss(); offerInstall(u)
     }
     sheet.show()
@@ -290,8 +290,8 @@ private fun MainActivity.addByLink() {
 
 private fun MainActivity.checkUpdates() {
     val list = scripts.all().filter { it.updateUrl.startsWith("http") }
-    if (list.isEmpty()) { toast(this, "Нечего обновлять"); return }
-    toast(this, "Проверяю ${list.size}…")
+    if (list.isEmpty()) { toast(this, tr(R.string.ui_nothing_to_update)); return }
+    toast(this, tr(R.string.ui_checking, list.size))
     thread {
         var n = 0
         for (sc in list) {
@@ -299,16 +299,16 @@ private fun MainActivity.checkUpdates() {
             val up = UserScripts.parse(src, sc.updateUrl) ?: continue
             if (up.name == sc.name && up.source != sc.source) { scripts.save(up); n++ }
         }
-        main.post { reloadScripts(); toast(this, if (n == 0) "Всё актуально" else "Обновлено: $n") }
+        main.post { reloadScripts(); toast(this, if (n == 0) tr(R.string.ui_up_to_date) else tr(R.string.ui_updated_277, n)) }
     }
 }
 
 /** Minimal editor for writing or tweaking a userscript by hand. */
 fun MainActivity.editScript(sc: UScript?) {
     val p = Palette.cur
-    val sheet = GlassSheet(this, fullHeight = true).title(if (sc == null) "Свой скрипт" else "Редактировать")
+    val sheet = GlassSheet(this, fullHeight = true).title(if (sc == null) tr(R.string.ui_custom_script) else tr(R.string.ui_edit))
     val tpl = sc?.source ?: """// ==UserScript==
-// @name        Мой скрипт
+// @name        ${tr(R.string.script_name)}
 // @match       https://example.com/*
 // @run-at      document-idle
 // ==/UserScript==
@@ -323,18 +323,18 @@ document.body.style.outline = '3px solid hotpink';
         background = rounded(this@editScript, p.field, 16f); setPadding(dp(12), dp(12), dp(12), dp(12))
     }
     sheet.content.addView(ed, lp(MATCH, 0, 1f).apply { bottomMargin = dp(10) })
-    sheet.row(Ic.CHECK, "Сохранить", color = p.accent) {
+    sheet.row(Ic.CHECK, tr(R.string.ui_save), color = p.accent) {
         val parsed = UserScripts.parse(ed.text.toString())
-        if (parsed == null) { toast(this, "Нужен заголовок ==UserScript== с @name и @match"); return@row }
+        if (parsed == null) { toast(this, tr(R.string.ui_a_userscript_header_with_name_and_match)); return@row }
         if (sc != null && (parsed.name != sc.name || parsed.namespace != sc.namespace)) scripts.delete(sc.id)
-        scripts.save(parsed.copy(updateUrl = "")); reloadScripts(); sheet.dismiss(); toast(this, "Сохранено")
+        scripts.save(parsed.copy(updateUrl = "")); reloadScripts(); sheet.dismiss(); toast(this, tr(R.string.ui_saved))
     }
     sheet.show()
 }
 
 fun MainActivity.showScriptCommands() {
     val t = cur ?: return
-    val sheet = GlassSheet(this).title("Команды скриптов")
+    val sheet = GlassSheet(this).title(tr(R.string.ui_script_commands))
     t.cmds.forEach { name ->
         sheet.row(Ic.PLAY, name) {
             sheet.dismiss()

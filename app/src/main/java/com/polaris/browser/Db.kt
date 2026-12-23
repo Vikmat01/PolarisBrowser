@@ -20,7 +20,7 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "polaris.db", null, 3) {
         listOf(
             "https://www.youtube.com" to "YouTube",
             "https://vk.com" to "VK", "https://github.com" to "GitHub",
-            "https://ru.wikipedia.org" to "Википедия", "https://habr.com" to "Хабр",
+            "https://${interfaceLanguage}.wikipedia.org" to tr(R.string.ui_wikipedia), "https://habr.com" to tr(R.string.ui_habr),
         ).forEachIndexed { i, (u, t) ->
             db.insert("bookmarks", null, ContentValues().apply { put("url", u); put("title", t); put("ts", i.toLong()) })
         }

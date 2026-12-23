@@ -102,7 +102,8 @@ object UserScripts {
             meta.getOrPut(m.groupValues[1]) { mutableListOf() }.add(m.groupValues[2].trim())
         }
         fun one(k: String) = meta[k]?.firstOrNull() ?: ""
-        val name = meta["name:ru"]?.firstOrNull() ?: one("name").ifEmpty { fromUrl.substringAfterLast('/').substringBefore(".user.") .ifEmpty { "Без названия" } }
+        // Name and namespace form the persistent identity, regardless of UI language.
+        val name = meta["name:ru"]?.firstOrNull() ?: one("name").ifEmpty { fromUrl.substringAfterLast('/').substringBefore(".user.") .ifEmpty { UNNAMED_SCRIPT } }
         val desc = meta["description:ru"]?.firstOrNull() ?: one("description")
         val matches: List<String>
         val excludes: List<String>
@@ -266,3 +267,6 @@ S.forEach(function(s){
 });
 """
 }
+
+internal const val UNNAMED_SCRIPT = "Без названия"
+internal val UScript.displayName get() = if (name == UNNAMED_SCRIPT) tr(R.string.ui_untitled) else name

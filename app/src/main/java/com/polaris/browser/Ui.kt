@@ -37,32 +37,34 @@ val EASE_OUT = PathInterpolator(0.2f, 0f, 0f, 1f)
 val SPRING = OvershootInterpolator(1.1f)
 
 /** Accent presets: key, name, accent(light), accent(dark), aurora light, aurora dark. */
-data class Accent(val key: String, val name: String, val light: Int, val dark: Int, val auroraL: IntArray, val auroraD: IntArray)
+data class Accent(val key: String, private val nameId: Int, val light: Int, val dark: Int, val auroraL: IntArray, val auroraD: IntArray) {
+    val name get() = tr(nameId)
+}
 
 val ACCENTS = listOf(
-    Accent("ocean", "Океан", 0xFF2F6BFF.toInt(), 0xFF7FA6FF.toInt(),
+    Accent("ocean", R.string.ui_ocean, 0xFF2F6BFF.toInt(), 0xFF7FA6FF.toInt(),
         intArrayOf(0xFF8FB0FF.toInt(), 0xFFB79CFF.toInt(), 0xFF8EE6D8.toInt()), intArrayOf(0xFF2343D6.toInt(), 0xFF5B34D1.toInt(), 0xFF0D6E68.toInt())),
-    Accent("violet", "Фиалка", 0xFF7A3DFF.toInt(), 0xFFB79BFF.toInt(),
+    Accent("violet", R.string.ui_violet, 0xFF7A3DFF.toInt(), 0xFFB79BFF.toInt(),
         intArrayOf(0xFFC2A8FF.toInt(), 0xFFF2A6F5.toInt(), 0xFFA9B7FF.toInt()), intArrayOf(0xFF4E1FB0.toInt(), 0xFF8E1A6B.toInt(), 0xFF2E2F9E.toInt())),
-    Accent("rose", "Роза", 0xFFE2336F.toInt(), 0xFFFF8DB2.toInt(),
+    Accent("rose", R.string.ui_rose, 0xFFE2336F.toInt(), 0xFFFF8DB2.toInt(),
         intArrayOf(0xFFFFB3CF.toInt(), 0xFFFFB0A0.toInt(), 0xFFE2C4FF.toInt()), intArrayOf(0xFF97164A.toInt(), 0xFFB3243B.toInt(), 0xFF5E1F94.toInt())),
-    Accent("mint", "Мята", 0xFF0B9E78.toInt(), 0xFF45E0B2.toInt(),
+    Accent("mint", R.string.ui_mint, 0xFF0B9E78.toInt(), 0xFF45E0B2.toInt(),
         intArrayOf(0xFF9CF0CF.toInt(), 0xFF96EDF2.toInt(), 0xFFB5DCFF.toInt()), intArrayOf(0xFF05624A.toInt(), 0xFF0B6F78.toInt(), 0xFF0B4F80.toInt())),
-    Accent("sunset", "Закат", 0xFFEE6416.toInt(), 0xFFFFA25A.toInt(),
+    Accent("sunset", R.string.ui_sunset, 0xFFEE6416.toInt(), 0xFFFFA25A.toInt(),
         intArrayOf(0xFFFFC796.toInt(), 0xFFFFADB0.toInt(), 0xFFFFE08A.toInt()), intArrayOf(0xFF9A3010.toInt(), 0xFF9C163A.toInt(), 0xFF7E4A0A.toInt())),
-    Accent("ruby", "Рубин", 0xFFDE2F35.toInt(), 0xFFFF7B7E.toInt(),
+    Accent("ruby", R.string.ui_ruby, 0xFFDE2F35.toInt(), 0xFFFF7B7E.toInt(),
         intArrayOf(0xFFFFA9A9.toInt(), 0xFFFFB5D6.toInt(), 0xFFFFC9A0.toInt()), intArrayOf(0xFF8F1717.toInt(), 0xFF7E1648.toInt(), 0xFF6E2A0F.toInt())),
-    Accent("lime", "Лайм", 0xFF4F9A08.toInt(), 0xFFA8EA3C.toInt(),
+    Accent("lime", R.string.ui_lime, 0xFF4F9A08.toInt(), 0xFFA8EA3C.toInt(),
         intArrayOf(0xFFD3F78E.toInt(), 0xFFB0F2C2.toInt(), 0xFFFBEA84.toInt()), intArrayOf(0xFF3A5E10.toInt(), 0xFF14613A.toInt(), 0xFF6B4B10.toInt())),
-    Accent("graphite", "Графит", 0xFF3F4856.toInt(), 0xFFD5DCE6.toInt(),
+    Accent("graphite", R.string.ui_graphite, 0xFF3F4856.toInt(), 0xFFD5DCE6.toInt(),
         intArrayOf(0xFFDCE0E7.toInt(), 0xFFC9CED8.toInt(), 0xFFE6E9EF.toInt()), intArrayOf(0xFF20252E.toInt(), 0xFF323A47.toInt(), 0xFF15181E.toInt())),
-    Accent("ice", "Лёд", 0xFF87E3FF.toInt(), 0xFF87E3FF.toInt(),
+    Accent("ice", R.string.ui_ice, 0xFF87E3FF.toInt(), 0xFF87E3FF.toInt(),
         intArrayOf(0xFF16476A.toInt(), 0xFF173C8C.toInt(), 0xFF0C626A.toInt()), intArrayOf(0xFF16476A.toInt(), 0xFF173C8C.toInt(), 0xFF0C626A.toInt())),
-    Accent("lavender", "Лаванда", 0xFFDBBCFF.toInt(), 0xFFDBBCFF.toInt(),
+    Accent("lavender", R.string.ui_lavender, 0xFFDBBCFF.toInt(), 0xFFDBBCFF.toInt(),
         intArrayOf(0xFF523790.toInt(), 0xFF584275.toInt(), 0xFF294370.toInt()), intArrayOf(0xFF523790.toInt(), 0xFF584275.toInt(), 0xFF294370.toInt())),
-    Accent("amber", "Янтарь", 0xFFFFD477.toInt(), 0xFFFFD477.toInt(),
+    Accent("amber", R.string.ui_amber, 0xFFFFD477.toInt(), 0xFFFFD477.toInt(),
         intArrayOf(0xFF86511E.toInt(), 0xFF924029.toInt(), 0xFF604A16.toInt()), intArrayOf(0xFF86511E.toInt(), 0xFF924029.toInt(), 0xFF604A16.toInt())),
-    Accent("powder", "Пудра", 0xFFFFBCCE.toInt(), 0xFFFFBCCE.toInt(),
+    Accent("powder", R.string.ui_blush, 0xFFFFBCCE.toInt(), 0xFFFFBCCE.toInt(),
         intArrayOf(0xFF753A63.toInt(), 0xFF8B3749.toInt(), 0xFF51416E.toInt()), intArrayOf(0xFF753A63.toInt(), 0xFF8B3749.toInt(), 0xFF51416E.toInt())),
 )
 

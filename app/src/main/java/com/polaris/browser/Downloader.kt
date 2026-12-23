@@ -111,7 +111,7 @@ object Downloader {
         val id = db?.addDownload(0, name, url, mime) ?: tmpIds.getAndDecrement()
         val j = Job(id, url, name, mime, headers, db != null)
         jobs[id] = j
-        if (!DownloadService.ping(app)) interrupt("Android запретил запуск фоновой загрузки", j)
+        if (!DownloadService.ping(app)) interrupt(tr(R.string.ui_android_blocked_the_background_download_from_starting), j)
         pool.execute { run(app, db, j) }
         return id
     }
@@ -146,7 +146,7 @@ object Downloader {
                 jobs.remove(j.id, j)
                 runCatching { db?.deleteDownload(j.id) }
             } else {
-                j.error = interruption ?: (e as? DownloadFailure)?.message ?: "Не удалось получить файл целиком"
+                j.error = interruption ?: (e as? DownloadFailure)?.let { tr(it.reason, *it.details) } ?: tr(R.string.ui_could_not_download_the_entire_file)
                 j.state = FAILED
                 runCatching { db?.finishDownload(j.id, j.name, j.mime, j.total, "", FAILED) }
                 runCatching { notifyFailed(ctx, j) }
@@ -174,7 +174,7 @@ object Downloader {
                     put(MediaStore.Downloads.RELATIVE_PATH, "Download/")
                     put(MediaStore.Downloads.IS_PENDING, 1)
                 }
-                j.uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv) ?: throw DownloadFailure("Нет доступа к папке «Загрузки»")
+                j.uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv) ?: throw DownloadFailure(R.string.ui_cannot_access_downloads)
                 // the system may have renamed it ("file (1).apk")
                 try {
                     cr.query(j.uri!!, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)?.use { q ->
@@ -184,13 +184,13 @@ object Downloader {
             }
             db?.finishDownload(j.id, j.name, j.mime, j.total, j.uri.toString(), RUNNING)
             return cr.openOutputStream(j.uri!!, if (append) "wa" else "wt")
-                ?: throw DownloadFailure("Не удалось записать файл")
+                ?: throw DownloadFailure(R.string.ui_could_not_write_file)
         }
 
         override fun publish() {
             val values = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
             if (cr.update(j.uri!!, values, null, null) != 1)
-                throw DownloadFailure("Не удалось сохранить файл")
+                throw DownloadFailure(R.string.ui_could_not_save_file)
         }
 
         override fun discard() {
@@ -206,7 +206,7 @@ object Downloader {
                     return
                 } catch (_: Exception) { /* retry a transient provider failure */ }
             }
-            throw DownloadFailure("Не удалось удалить незавершённый файл")
+            throw DownloadFailure(R.string.ui_could_not_delete_incomplete_file)
         }
     }
 
@@ -215,7 +215,7 @@ object Downloader {
     fun channel(ctx: Context): String {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CH) == null)
-            nm.createNotificationChannel(NotificationChannel(CH, "Загрузки", NotificationManager.IMPORTANCE_LOW))
+            nm.createNotificationChannel(NotificationChannel(CH, tr(R.string.ui_downloads), NotificationManager.IMPORTANCE_LOW))
         return CH
     }
 
@@ -227,7 +227,7 @@ object Downloader {
         val pi = PendingIntent.getActivity(ctx, j.id.toInt(), openIntent(ctx, j), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = Notification.Builder(ctx, channel(ctx))
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle(j.name).setContentText("Загрузка завершена")
+            .setContentTitle(j.name).setContentText(tr(R.string.ui_download_complete))
             .setContentIntent(pi).setAutoCancel(true).build()
         try { ctx.getSystemService(NotificationManager::class.java).notify(("d" + j.id).hashCode(), n) } catch (_: Exception) {}
     }
@@ -235,7 +235,7 @@ object Downloader {
     private fun notifyFailed(ctx: Context, j: Job) {
         val n = Notification.Builder(ctx, channel(ctx))
             .setSmallIcon(android.R.drawable.stat_notify_error)
-            .setContentTitle(j.name).setContentText("Не удалось скачать: ${j.error}")
+            .setContentTitle(j.name).setContentText(tr(R.string.ui_download_failed, j.error))
             .setAutoCancel(true).build()
         try { ctx.getSystemService(NotificationManager::class.java).notify(("d" + j.id).hashCode(), n) } catch (_: Exception) {}
     }
@@ -243,12 +243,12 @@ object Downloader {
     fun fmt(ctx: Context, b: Long): String = android.text.format.Formatter.formatShortFileSize(ctx, b)
 
     fun status(ctx: Context, j: Job): String = when (j.state) {
-        QUEUED -> "Подключение…"
-        RUNNING -> if (j.total > 0) "Загрузка ${j.done * 100 / j.total}% · ${fmt(ctx, j.done)} из ${fmt(ctx, j.total)}"
-                   else "Загрузка · ${fmt(ctx, j.done)}"
-        RETRYING -> "Ждём сеть… · ${fmt(ctx, j.done)}"
-        DONE -> "Готово · ${fmt(ctx, j.total.coerceAtLeast(j.done))}"
-        else -> "Ошибка: ${j.error} · нажмите, чтобы повторить"
+        QUEUED -> tr(R.string.ui_connecting)
+        RUNNING -> if (j.total > 0) tr(R.string.ui_downloading_of, j.done * 100 / j.total, fmt(ctx, j.done), fmt(ctx, j.total))
+                   else tr(R.string.ui_downloading, fmt(ctx, j.done))
+        RETRYING -> tr(R.string.ui_waiting_for_network, fmt(ctx, j.done))
+        DONE -> tr(R.string.ui_done_84, fmt(ctx, j.total.coerceAtLeast(j.done)))
+        else -> tr(R.string.ui_error_tap_to_retry, j.error)
     }
 }
 
@@ -265,7 +265,7 @@ class DownloadService : Service() {
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
-        Downloader.interrupt("Android ограничил время фоновой загрузки")
+        Downloader.interrupt(tr(R.string.ui_android_timed_out_the_background_download))
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -277,14 +277,14 @@ class DownloadService : Service() {
         if (act.isEmpty()) {
             // we may have been started with startForegroundService: satisfy it, then go away
             try { goForeground(Notification.Builder(this, Downloader.channel(this))
-                .setSmallIcon(android.R.drawable.stat_sys_download_done).setContentTitle("Загрузки").build()) } catch (_: Exception) {}
+                .setSmallIcon(android.R.drawable.stat_sys_download_done).setContentTitle(tr(R.string.ui_downloads)).build()) } catch (_: Exception) {}
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
         }
         val done = act.sumOf { it.done }
         val total = if (act.all { it.total > 0 }) act.sumOf { it.total } else -1L
-        val title = if (act.size == 1) act[0].name else "Загрузка файлов: ${act.size}"
+        val title = if (act.size == 1) act[0].name else tr(R.string.ui_downloading_files, act.size)
         val tap = PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
         val b = Notification.Builder(this, Downloader.channel(this))
@@ -293,10 +293,10 @@ class DownloadService : Service() {
             .setContentIntent(tap)
             .setOngoing(true).setOnlyAlertOnce(true)
         if (total > 0) b.setProgress(1000, (done * 1000 / total).toInt(), false)
-            .setContentText("${Downloader.fmt(this, done)} из ${Downloader.fmt(this, total)}")
+            .setContentText(tr(R.string.ui_of, Downloader.fmt(this, done), Downloader.fmt(this, total)))
         else b.setProgress(0, 0, true).setContentText(Downloader.fmt(this, done))
         try { goForeground(b.build()) } catch (_: Exception) {
-            Downloader.interrupt("Android запретил фоновую загрузку")
+            Downloader.interrupt(tr(R.string.ui_android_blocked_the_background_download))
             stopSelf()
         }
         return START_NOT_STICKY

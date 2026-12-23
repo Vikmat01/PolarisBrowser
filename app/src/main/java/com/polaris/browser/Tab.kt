@@ -51,7 +51,7 @@ class Tab(
 
     val displayTitle: String
         get() = when {
-            isHome -> if (incognito) "Инкогнито" else "Новая вкладка"
+            isHome -> if (incognito) tr(R.string.ui_incognito) else tr(R.string.ui_new_tab)
             title.isNotBlank() -> title
             else -> host.ifEmpty { url }
         }

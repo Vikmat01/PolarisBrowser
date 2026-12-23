@@ -227,6 +227,7 @@ class MainActivity : Activity() {
         samplingActive = true
         scheduleSample(320)
         acceptRestoredTabs()
+        updateChrome()
         if (::glassBar.isInitialized) { glassBar.setIdleRefresh(true); glassBar.kick(800) }
         split.other?.web?.onResume()
         cur?.web?.onResume()
@@ -654,15 +655,15 @@ class MainActivity : Activity() {
         }
         (backBtn.drawable as? IconDrawable)?.tint(if (t.web?.canGoBack() == true || t.parentId != -1L) fg else (fg and 0x55FFFFFF))
         if (t.isHome) {
-            addrIcon.contentDescription = "Поиск"
-            addrText.swapText("Поиск")
+            addrIcon.contentDescription = tr(R.string.ui_search)
+            addrText.swapText(tr(R.string.ui_search))
             addrText.setTextColor(if (t.incognito) 0xB3FFFFFF.toInt() else p.dim)
             addrIcon.setImageDrawable(icon(this, if (t.incognito) Ic.INCOGNITO else Ic.SEARCH, if (t.incognito) Color.WHITE else p.accent))
         } else {
             addrText.swapText(t.host.ifEmpty { t.url })
             addrText.setTextColor(fg)
             val secure = t.url.startsWith("https://")
-            addrIcon.contentDescription = "Защита сайта и сведения о соединении"
+            addrIcon.contentDescription = tr(R.string.ui_site_protection_and_connection_details)
             val shieldOn = prefs.adblock && !siteAllowed(t, t.host)
             addrIcon.setImageDrawable(
                 when {
@@ -715,7 +716,7 @@ class MainActivity : Activity() {
 
     private fun refreshMiniText() {
         val t = cur ?: return
-        val h = t.host.removePrefix("www.").ifEmpty { "Поиск" }
+        val h = t.host.removePrefix("www.").ifEmpty { tr(R.string.ui_search) }
         glassBar.setMiniText((if (t.incognito) "◐ " else "") + h, if (t.incognito) Color.WHITE else p.text)
     }
 
@@ -986,7 +987,7 @@ class MainActivity : Activity() {
         override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
             handler.cancel()
             t.upgrading = null
-            if (cur === t) toast(this@MainActivity, "Сертификат сайта не прошёл проверку")
+            if (cur === t) toast(this@MainActivity, tr(R.string.ui_site_certificate_verification_failed))
         }
 
         override fun onReceivedHttpAuthRequest(view: WebView, handler: HttpAuthHandler, host: String, realm: String) {
@@ -1040,7 +1041,7 @@ class MainActivity : Activity() {
 
         override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
             if (!isUserGesture && prefs.blockPopups) {
-                toast(this@MainActivity, "Всплывающее окно заблокировано")
+                toast(this@MainActivity, tr(R.string.ui_pop_up_blocked))
                 return false
             }
             t.protectedPage = true
@@ -1064,7 +1065,7 @@ class MainActivity : Activity() {
                 val i = params.createIntent().apply {
                     if (params.mode == FileChooserParams.MODE_OPEN_MULTIPLE) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                 }
-                startActivityForResult(Intent.createChooser(i, "Выбор файла"), REQ_FILE)
+                startActivityForResult(Intent.createChooser(i, tr(R.string.ui_select_file)), REQ_FILE)
                 true
             } catch (_: Exception) { fileCallback = null; false }
         }
@@ -1124,17 +1125,17 @@ class MainActivity : Activity() {
             if (fallback != null) load(t, fallback)
             else if (intent.`package` != null) {
                 try { startActivity(Intent(Intent.ACTION_VIEW, "market://details?id=${intent.`package`}".toUri())) } catch (_: Exception) {}
-            } else toast(this, "Нет приложения, чтобы открыть ссылку")
+            } else toast(this, tr(R.string.ui_no_app_can_open_this_link))
         }
         val go = {
             try { startActivity(intent) }
             catch (_: android.content.ActivityNotFoundException) { missing() }
-            catch (_: Exception) { toast(this, "Не удалось открыть") }
+            catch (_: Exception) { toast(this, tr(R.string.ui_could_not_open)) }
         }
         val name = handler?.loadLabel(packageManager)?.toString()
         if (gesture) go()
-        else confirm("Открыть приложение?", if (name != null) "Сайт хочет открыть «$name»." else "Сайт хочет открыть внешнее приложение.",
-            "Открыть", "Отмена", onYes = go)
+        else confirm(tr(R.string.ui_open_app), if (name != null) tr(R.string.ui_this_site_wants_to_open, name) else tr(R.string.ui_this_site_wants_to_open_an_external),
+            tr(R.string.ui_open), tr(R.string.ui_cancel), onYes = go)
     }
 
     // ───────────────────────── long press ─────────────────────────
@@ -1163,19 +1164,19 @@ class MainActivity : Activity() {
             maxLines = 2; setPadding(dp(10), 0, dp(10), dp(8))
         })
         if (link != null) {
-            s.row(Ic.ADD, "Открыть в новой вкладке") { newTab(link, t.incognito, background = true, parent = t.id); s.dismiss() }
-            if (!t.incognito) s.row(Ic.INCOGNITO, "Открыть в инкогнито") { newTab(link, true); s.dismiss() }
-            if (VIDEO_EXT.matches(link.toUri().path ?: "")) s.row(Ic.PLAY, "Открыть в плеере Polaris") {
+            s.row(Ic.ADD, tr(R.string.ui_open_in_new_tab)) { newTab(link, t.incognito, background = true, parent = t.id); s.dismiss() }
+            if (!t.incognito) s.row(Ic.INCOGNITO, tr(R.string.ui_open_in_incognito)) { newTab(link, true); s.dismiss() }
+            if (VIDEO_EXT.matches(link.toUri().path ?: "")) s.row(Ic.PLAY, tr(R.string.ui_open_in_polaris_player)) {
                 PlayerActivity.open(this, link, t.url, "", Incog.cookie(t.incognito, link), t.web?.settings?.userAgentString, t.incognito); s.dismiss()
             }
-            s.row(Ic.COPY, "Копировать ссылку") { copy(link); s.dismiss() }
-            s.row(Ic.SHARE, "Поделиться ссылкой") { share(link, null); s.dismiss() }
-            s.row(Ic.DOWNLOAD, "Скачать по ссылке") { startDownload(t, link, null, null, null); s.dismiss() }
+            s.row(Ic.COPY, tr(R.string.ui_copy_link)) { copy(link); s.dismiss() }
+            s.row(Ic.SHARE, tr(R.string.ui_share_link)) { share(link, null); s.dismiss() }
+            s.row(Ic.DOWNLOAD, tr(R.string.ui_download_link)) { startDownload(t, link, null, null, null); s.dismiss() }
         }
         if (image != null && !image.startsWith("data:")) {
-            s.row(Ic.GLOBE, "Открыть изображение") { newTab(image, t.incognito, parent = t.id); s.dismiss() }
-            s.row(Ic.DOWNLOAD, "Сохранить изображение") { startDownload(t, image, null, null, null); s.dismiss() }
-            s.row(Ic.COPY, "Копировать адрес изображения") { copy(image); s.dismiss() }
+            s.row(Ic.GLOBE, tr(R.string.ui_open_image)) { newTab(image, t.incognito, parent = t.id); s.dismiss() }
+            s.row(Ic.DOWNLOAD, tr(R.string.ui_save_image)) { startDownload(t, image, null, null, null); s.dismiss() }
+            s.row(Ic.COPY, tr(R.string.ui_copy_image_address)) { copy(image); s.dismiss() }
         }
         s.show()
     }
@@ -1187,20 +1188,20 @@ class MainActivity : Activity() {
             offerInstall(url); return
         }
         if (url.startsWith("blob:") || url.startsWith("data:")) {
-            toast(this, "Этот файл создаётся страницей и не может быть скачан напрямую")
+            toast(this, tr(R.string.ui_this_file_is_generated_by_the_page))
             return
         }
         val name = URLUtil.guessFileName(url, cd, mime)
-        val size = if (len > 0) android.text.format.Formatter.formatShortFileSize(this, len) else "размер неизвестен"
-        val s = GlassSheet(this).title("Скачать файл?")
+        val size = if (len > 0) android.text.format.Formatter.formatShortFileSize(this, len) else tr(R.string.ui_unknown_size)
+        val s = GlassSheet(this).title(tr(R.string.ui_download_file))
         s.content.addView(label(this, "$name\n$size · ${url.toUri().host}", 14f, p.dim).apply {
             maxLines = 4; setPadding(dp(10), 0, dp(10), dp(10))
         })
         val isVideo = mime?.startsWith("video/") == true || VIDEO_EXT.matches(url.toUri().path ?: "")
-        if (isVideo) s.row(Ic.PLAY, "Смотреть в плеере Polaris") {
+        if (isVideo) s.row(Ic.PLAY, tr(R.string.ui_watch_in_polaris_player)) {
             PlayerActivity.open(this, url, t.url, name, Incog.cookie(t.incognito, url), ua, t.incognito); s.dismiss()
         }
-        s.row(Ic.DOWNLOAD, "Скачать", color = p.accent) { startDownload(t, url, ua, cd, mime); s.dismiss() }
+        s.row(Ic.DOWNLOAD, tr(R.string.ui_download), color = p.accent) { startDownload(t, url, ua, cd, mime); s.dismiss() }
         s.show()
     }
 
@@ -1215,9 +1216,9 @@ class MainActivity : Activity() {
                 checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
                 requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 41)
             Downloader.start(this, if (t.incognito) null else db, url, name, mime ?: "", h)
-            toast(this, "Загрузка: $name")
+            toast(this, tr(R.string.ui_downloading_129, name))
         } catch (e: Exception) {
-            toast(this, "Не удалось начать загрузку")
+            toast(this, tr(R.string.ui_could_not_start_download))
         }
     }
 
@@ -1231,7 +1232,7 @@ class MainActivity : Activity() {
                 "return r?JSON.stringify({t:r.title,b:r.byline,c:r.content,s:r.siteName,l:r.length}):''}catch(e){return ''}})()"
         w.evaluateJavascript(js) { res ->
             val s = (try { JSONTokener(res).nextValue() } catch (_: Exception) { null }) as? String
-            if (s.isNullOrEmpty()) { toast(this, "Не удалось выделить текст статьи"); return@evaluateJavascript }
+            if (s.isNullOrEmpty()) { toast(this, tr(R.string.ui_could_not_extract_article_text)); return@evaluateJavascript }
             ReaderActivity.pending = s
             ReaderActivity.pendingUrl = t.url
             ReaderActivity.pendingIncognito = t.incognito
@@ -1256,7 +1257,7 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Hide Astra's "Спросить Astra" in the selection menu when Astra features are off or the tab is incognito. */
+    /** Hide Astra's tr(R.string.ui_ask_astra) in the selection menu when Astra features are off or the tab is incognito. */
     override fun onActionModeStarted(mode: android.view.ActionMode) {
         super.onActionModeStarted(mode)
         if (prefs.astra && cur?.incognito != true) return
@@ -1333,7 +1334,7 @@ class MainActivity : Activity() {
         controls.webOverlay = true
         f.webTools = controls
         if (!prefs.sp.getBoolean("videoPullHint", false) && cur?.incognito == false) {
-            toast(this, "Панель Polaris — потяните вниз по центру верхней трети видео")
+            toast(this, tr(R.string.ui_swipe_down_at_the_center_of_the))
             prefs.sp.edit { putBoolean("videoPullHint", true) }
         }
     }
@@ -1384,7 +1385,7 @@ class MainActivity : Activity() {
 
     private fun enterPip() {
         if (videoFrame == null) return
-        try { enterPictureInPictureMode(pipParams(true)) } catch (_: Exception) { toast(this, "Картинка в картинке недоступна") }
+        try { enterPictureInPictureMode(pipParams(true)) } catch (_: Exception) { toast(this, tr(R.string.ui_picture_in_picture_unavailable)) }
     }
 
     // ───────────────────────── address editing ─────────────────────────
@@ -1417,9 +1418,9 @@ class MainActivity : Activity() {
                 addView(label(this@MainActivity, txt, 13.5f, pp.text))
                 setOnClickListener { on() }
             }
-            quick.addView(chip(Ic.COPY, "Копировать") { copyUrl(); closeEdit() }, lp(WRAP, WRAP).apply { marginEnd = dp(8) })
-            quick.addView(chip(Ic.SHARE, "Поделиться") { share(t.url, t.title); closeEdit() }, lp(WRAP, WRAP).apply { marginEnd = dp(8) })
-            if (!t.incognito) quick.addView(chip(if (db.isBookmarked(t.url)) Ic.STAR else Ic.STAR_O, "Закладка") { toggleBookmark(); closeEdit() })
+            quick.addView(chip(Ic.COPY, tr(R.string.ui_copy)) { copyUrl(); closeEdit() }, lp(WRAP, WRAP).apply { marginEnd = dp(8) })
+            quick.addView(chip(Ic.SHARE, tr(R.string.ui_share)) { share(t.url, t.title); closeEdit() }, lp(WRAP, WRAP).apply { marginEnd = dp(8) })
+            if (!t.incognito) quick.addView(chip(if (db.isBookmarked(t.url)) Ic.STAR else Ic.STAR_O, tr(R.string.ui_bookmark)) { toggleBookmark(); closeEdit() })
             col.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(quick) })
         }
 
@@ -1431,7 +1432,7 @@ class MainActivity : Activity() {
         val input = EditText(this).apply {
             setText(prefill ?: if (t.isHome) "" else t.url)
             setTextColor(pp.text); setHintTextColor(pp.dim)
-            hint = "Поиск"
+            hint = tr(R.string.ui_search)
             background = null
             setSingleLine()
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
@@ -1461,13 +1462,13 @@ class MainActivity : Activity() {
             if (q.isBlank()) {
                 val cm = getSystemService(ClipboardManager::class.java)
                 val clip = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()?.trim()
-                if (!clip.isNullOrEmpty() && clip.length < 2000) suggestionRow(list, pp, Ic.COPY, "Вставить и перейти", clip.take(80)) { go(clip) }
+                if (!clip.isNullOrEmpty() && clip.length < 2000) suggestionRow(list, pp, Ic.COPY, tr(R.string.ui_paste_and_go), clip.take(80)) { go(clip) }
                 return
             }
             db.suggest(q).forEach { e ->
                 suggestionRow(list, pp, if (e.ts == -1L) Ic.STAR else Ic.HISTORY, e.title.ifBlank { e.url }, e.url) { go(e.url) }
             }
-            suggestionRow(list, pp, Ic.SEARCH, q, "Искать в ${Prefs.ENGINES.first { it.first == prefs.engine }.second}") { go(prefs.searchUrl(q)) }
+            suggestionRow(list, pp, Ic.SEARCH, q, tr(R.string.ui_search_with, Prefs.ENGINES.first { it.first == prefs.engine }.second)) { go(prefs.searchUrl(q)) }
             if (!inc) {
                 reqSeq += 1
                 val my = reqSeq
@@ -1539,7 +1540,7 @@ class MainActivity : Activity() {
         val u = when (prefs.engine) {
             "ddg", "brave", "startpage" -> "https://duckduckgo.com/ac/?type=list&q=$e"
             "bing" -> "https://api.bing.com/osjson.aspx?query=$e"
-            else -> "https://suggestqueries.google.com/complete/search?client=firefox&hl=ru&q=$e"
+            else -> "https://suggestqueries.google.com/complete/search?client=firefox&hl=${interfaceLanguage}&q=$e"
         }
         val c = URL(u).openConnection() as HttpURLConnection
         c.connectTimeout = 3000; c.readTimeout = 3000
@@ -1574,7 +1575,7 @@ class MainActivity : Activity() {
             setPadding(dp(14), dp(4), dp(4), dp(4))
         }
         val input = EditText(this).apply {
-            hint = "Найти на странице"; background = null; setSingleLine()
+            hint = tr(R.string.ui_find_in_page); background = null; setSingleLine()
             setTextColor(p.text); setHintTextColor(p.dim)
             imeOptions = EditorInfo.IME_ACTION_SEARCH
         }
@@ -1616,20 +1617,20 @@ class MainActivity : Activity() {
     internal fun copyUrl() {
         val t = cur ?: return
         if (t.isHome) return
-        copy(t.url); toast(this, "Ссылка скопирована")
+        copy(t.url); toast(this, tr(R.string.ui_link_copied))
     }
 
     internal fun share(url: String, title: String?) {
         startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"; putExtra(Intent.EXTRA_TEXT, url); title?.let { putExtra(Intent.EXTRA_SUBJECT, it) }
-        }, "Поделиться"))
+        }, tr(R.string.ui_share)))
     }
 
     internal fun toggleBookmark() {
         val t = cur ?: return
         if (t.isHome) return
-        if (db.isBookmarked(t.url)) { db.removeBookmark(t.url); toast(this, "Удалено из закладок") }
-        else { db.addBookmark(t.url, t.displayTitle); toast(this, "Добавлено в закладки") }
+        if (db.isBookmarked(t.url)) { db.removeBookmark(t.url); toast(this, tr(R.string.ui_bookmark_removed)) }
+        else { db.addBookmark(t.url, t.displayTitle); toast(this, tr(R.string.ui_bookmark_added)) }
     }
 
     internal fun confirm(
@@ -1658,18 +1659,18 @@ class MainActivity : Activity() {
     }
 
     private fun authDialog(host: String, h: HttpAuthHandler) {
-        val s = GlassSheet(this).title("Вход на $host")
+        val s = GlassSheet(this).title(tr(R.string.ui_sign_in_to, host))
         fun field(hint: String, pass: Boolean) = EditText(this).apply {
             this.hint = hint; setSingleLine(); setTextColor(p.text); setHintTextColor(p.dim)
             background = rounded(this@MainActivity, p.field, 14f)
             setPadding(dp(14), dp(12), dp(14), dp(12))
             if (pass) inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
-        val u = field("Логин", false); val pw = field("Пароль", true)
+        val u = field(tr(R.string.ui_username), false); val pw = field(tr(R.string.ui_password), true)
         s.content.addView(u, lp(MATCH, WRAP).apply { bottomMargin = dp(8) })
         s.content.addView(pw, lp(MATCH, WRAP).apply { bottomMargin = dp(10) })
         var done = false
-        s.row(Ic.LOCK, "Войти", color = p.accent) { done = true; h.proceed(u.text.toString(), pw.text.toString()); s.dismiss() }
+        s.row(Ic.LOCK, tr(R.string.ui_sign_in), color = p.accent) { done = true; h.proceed(u.text.toString(), pw.text.toString()); s.dismiss() }
         s.setOnDismissListener { if (!done) h.cancel() }
         s.show()
     }
@@ -1678,11 +1679,11 @@ class MainActivity : Activity() {
         val w = cur?.web ?: return
         val list = w.copyBackForwardList()
         if (list.size <= 1) return
-        val s = GlassSheet(this).title("История вкладки")
+        val s = GlassSheet(this).title(tr(R.string.ui_tab_history))
         for (i in list.currentIndex - 1 downTo maxOf(0, list.currentIndex - 12)) {
             val item = list.getItemAtIndex(i)
             val steps = i - list.currentIndex
-            if (item.url.startsWith(Tab.HOME)) s.row(Ic.HOME, "Новая вкладка") { w.goBackOrForward(steps); s.dismiss() }
+            if (item.url.startsWith(Tab.HOME)) s.row(Ic.HOME, tr(R.string.ui_new_tab)) { w.goBackOrForward(steps); s.dismiss() }
             else s.row(Ic.HISTORY, item.title.ifBlank { item.url }, item.url) { w.goBackOrForward(steps); s.dismiss() }
         }
         s.show()

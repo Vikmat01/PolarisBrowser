@@ -15,7 +15,7 @@ internal fun MainActivity.newTab(url: String?, incognito: Boolean, background: B
     val idx = cur?.let { tabs.indexOf(it) + 1 } ?: tabs.size
     tabs.add(idx.coerceIn(0, tabs.size), t)
     if (background) {
-        toast(this, "Открыто в фоновой вкладке")
+        toast(this, tr(R.string.ui_opened_in_background_tab))
         updateChrome()
     } else selectTab(t)
     return t
@@ -30,7 +30,7 @@ internal fun MainActivity.selectTab(t: Tab) {
     if (w == null) {
         tabs.remove(t)
         if (t.incognito && tabs.none { it.incognito }) Incog.wipe()
-        toast(this, "Не удалось открыть приватный профиль WebView")
+        toast(this, tr(R.string.ui_could_not_open_private_webview_profile))
         if (cur == null) tabs.lastOrNull()?.let { selectTab(it) } ?: newTab(null, false)
         else updateChrome()
         return

@@ -31,7 +31,7 @@ class Prefs(ctx: Context) {
     var homeAnim: Boolean
         get() = sp.getBoolean("homeAnim", true)
         set(v) = sp.edit { putBoolean("homeAnim", v) }
-    /** Astra AI features: "Спросить Astra" in the menu and in the text selection menu. */
+    /** Astra AI features: tr(R.string.ui_ask_astra) in the menu and in the text selection menu. */
     var astra: Boolean
         get() = sp.getBoolean("astra", true)
         set(v) = sp.edit { putBoolean("astra", v) }
@@ -117,7 +117,7 @@ class Prefs(ctx: Context) {
     }
 }
 
-internal val protectionModes = listOf("standard" to "Стандартная", "strict" to "Усиленная", "custom" to "Индивидуальная")
+internal val protectionModes get() = listOf("standard" to tr(R.string.ui_standard), "strict" to tr(R.string.ui_enhanced), "custom" to tr(R.string.ui_custom))
 internal var Prefs.mode: String
     get() = sp.getString("protectionMode", "standard") ?: "standard"
     set(value) = sp.edit { putString("protectionMode", value) }

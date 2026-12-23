@@ -55,106 +55,112 @@ class SettingsActivity : Activity() {
         list.removeAllViews()
         val head = hbox(this)
         head.addView(iconButton(this, Ic.BACK) { finish() })
-        head.addView(label(this, "Настройки", 24f, p.text, true).apply { setPadding(dp(6), 0, 0, 0) })
+        head.addView(label(this, tr(R.string.ui_settings), 24f, p.text, true).apply { setPadding(dp(6), 0, 0, 0) })
         list.addView(head, lp(MATCH, WRAP).apply { bottomMargin = dp(10) })
 
         val engineName = Prefs.ENGINES.first { it.first == prefs.engine }.second
-        section("Поиск") {
-            item("Поисковая система", engineName) {
-                choose("Поисковая система", Prefs.ENGINES, prefs.engine) { prefs.engine = it; render() }
+        section(tr(R.string.ui_search)) {
+            item(tr(R.string.ui_search_engine), engineName) {
+                choose(tr(R.string.ui_search_engine), Prefs.ENGINES, prefs.engine) { prefs.engine = it; render() }
             }
         }
 
-        section("Вкладки") {
-            val periods = listOf("0" to "Никогда", "1" to "Через сутки", "7" to "Через неделю", "30" to "Через 30 дней")
+        section(tr(R.string.ui_tabs)) {
+            val periods = listOf("0" to tr(R.string.ui_never), "1" to tr(R.string.ui_after_a_day), "7" to tr(R.string.ui_after_a_week), "30" to tr(R.string.ui_after_30_days))
             val current = prefs.closeDays.toString()
-            item("Закрывать неактивные при запуске", periods.firstOrNull { it.first == current }?.second ?: "Никогда") {
-                choose("Кроме активной и закреплённых", periods, current) {
+            item(tr(R.string.ui_close_inactive_tabs_at_startup), periods.firstOrNull { it.first == current }?.second ?: tr(R.string.ui_never)) {
+                choose(tr(R.string.ui_except_active_and_pinned_tabs), periods, current) {
                     prefs.closeDays = it.toInt()
                     render()
                 }
             }
         }
 
-        section("Оформление") {
+        section(tr(R.string.ui_appearance)) {
+            val app = application as PolarisApp
+            val languages = listOf("auto" to tr(R.string.system_language), "ru" to "Русский",
+                "en" to "English", "es" to "Español")
+            item(tr(R.string.language), languages.firstOrNull { it.first == app.choice }?.second) {
+                choose(tr(R.string.language), languages, app.choice) { app.choice = it; render() }
+            }
             colorPicker(this)
             val quality = Quality.choices.firstOrNull { it.first == prefs.effects } ?: Quality.choices.first()
-            val current = if (quality.first == "auto") "Авто · " + Effects.level.label.lowercase() else quality.second
-            item("Качество эффектов", current) {
-                choose("Качество эффектов", Quality.choices, quality.first) {
+            val current = if (quality.first == "auto") tr(R.string.ui_auto) + Effects.level.label.lowercase() else quality.second
+            item(tr(R.string.ui_effects_quality), current) {
+                choose(tr(R.string.ui_effects_quality), Quality.choices, quality.first) {
                     prefs.effects = it
                     Effects.configure(this@SettingsActivity, it)
                     render()
                 }
             }
-            val glassLevels = listOf("clear" to "Прозрачное", "frost" to "Матовое", "solid" to "Плотное")
-            item("Стекло", glassLevels.first { it.first == prefs.glass }.second) {
-                choose("Стекло", glassLevels, prefs.glass) { prefs.glass = it; render() }
+            val glassLevels = listOf("clear" to tr(R.string.ui_clear), "frost" to tr(R.string.ui_frosted), "solid" to tr(R.string.ui_dense))
+            item(tr(R.string.ui_glass), glassLevels.first { it.first == prefs.glass }.second) {
+                choose(tr(R.string.ui_glass), glassLevels, prefs.glass) { prefs.glass = it; render() }
             }
-            val modes = listOf("auto" to "Авто", "gestures" to "Жесты · до края экрана",
-                "buttons" to "Кнопки · с отступом")
+            val modes = listOf("auto" to tr(R.string.ui_auto_299), "gestures" to tr(R.string.ui_gestures_edge_to_edge),
+                "buttons" to tr(R.string.ui_buttons_with_margin))
             val mode = modes.firstOrNull { it.first == prefs.navigationMode } ?: modes.first()
-            item("Системная навигация", mode.second) {
-                choose("Системная навигация", modes, mode.first, hint = getString(R.string.navigation_hint)) {
+            item(tr(R.string.ui_system_navigation), mode.second) {
+                choose(tr(R.string.ui_system_navigation), modes, mode.first, hint = tr(R.string.navigation_hint)) {
                     prefs.navigationMode = it
                     render()
                 }
             }
-            val bgName = if (prefs.homeBgVer > 0) "Своё фото" else "Сияние"
-            item("Фон главной", bgName) {
-                val opts = mutableListOf("aurora" to "Северное сияние", "pick" to "Выбрать изображение…")
-                choose("Фон главной", opts, if (prefs.homeBgVer > 0) "pick" else "aurora") {
+            val bgName = if (prefs.homeBgVer > 0) tr(R.string.ui_custom_photo) else tr(R.string.ui_aurora)
+            item(tr(R.string.ui_home_background), bgName) {
+                val opts = mutableListOf("aurora" to tr(R.string.ui_northern_lights), "pick" to tr(R.string.ui_choose_image))
+                choose(tr(R.string.ui_home_background), opts, if (prefs.homeBgVer > 0) "pick" else "aurora") {
                     if (it == "pick") pickImage()
                     else { prefs.homeBgVer = 0; java.io.File(filesDir, "home_bg.jpg").delete(); render() }
                 }
             }
-            toggle("Анимация главной", "Плывущее сияние, мерцание звёзд, медленный наплыв фото", prefs.homeAnim) { prefs.homeAnim = it }
-            toggle("Тёмные сайты", "Затемнять сайты без своей тёмной темы", prefs.forceDark) { prefs.forceDark = it }
-            toggle("Сжимать панель при прокрутке", null, prefs.autoHideBar) { prefs.autoHideBar = it }
-            toggle("Обновление свайпом", "Потяните вниз от верхнего края страницы", prefs.pullToRefresh) { prefs.pullToRefresh = it }
+            toggle(tr(R.string.ui_home_animation), tr(R.string.ui_moving_aurora_twinkling_stars_and_slow_photo), prefs.homeAnim) { prefs.homeAnim = it }
+            toggle(tr(R.string.ui_dark_websites), tr(R.string.ui_darken_sites_without_a_dark_theme), prefs.forceDark) { prefs.forceDark = it }
+            toggle(tr(R.string.ui_shrink_toolbar_on_scroll), null, prefs.autoHideBar) { prefs.autoHideBar = it }
+            toggle(tr(R.string.ui_pull_to_refresh), tr(R.string.ui_pull_down_from_the_top_of_the), prefs.pullToRefresh) { prefs.pullToRefresh = it }
             val zooms = listOf(80, 90, 100, 110, 120, 135, 150).map { it.toString() to "$it%" }
-            item("Масштаб текста", "${prefs.textZoom}%") {
-                choose("Масштаб текста", zooms, prefs.textZoom.toString()) { prefs.textZoom = it.toInt(); render() }
+            item(tr(R.string.ui_text_size), "${prefs.textZoom}%") {
+                choose(tr(R.string.ui_text_size), zooms, prefs.textZoom.toString()) { prefs.textZoom = it.toInt(); render() }
             }
         }
 
-        val updated = if (prefs.listsUpdated == 0L) "ещё не загружены" else
+        val updated = if (prefs.listsUpdated == 0L) tr(R.string.ui_not_downloaded_yet) else
             DateUtils.getRelativeTimeSpanString(prefs.listsUpdated, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
         val protectionIndex = list.childCount
-        section("Защита сайтов") {
-            toggle("Блокировать рекламу и трекеры", null, prefs.adblock) { prefs.adblock = it }
-            item("Уровень защиты", protectionModes.first { it.first == prefs.mode }.second) { chooseProtection() }
+        section(tr(R.string.ui_site_protection)) {
+            toggle(tr(R.string.ui_block_ads_and_trackers), null, prefs.adblock) { prefs.adblock = it }
+            item(tr(R.string.ui_protection_level), protectionModes.first { it.first == prefs.mode }.second) { chooseProtection() }
             if (prefs.mode == "custom") {
-                toggle("EasyPrivacy", "Известные домены трекеров", prefs.usePrivacy) {
+                toggle("EasyPrivacy", tr(R.string.ui_known_tracking_domains), prefs.usePrivacy) {
                     prefs.sp.edit { putBoolean("easyPrivacy", it) }
                     render()
                 }
-                if (prefs.usePrivacy) toggle("Трекеры самого сайта", "Может нарушить работу некоторых страниц", prefs.firstPartyPrivacy) {
+                if (prefs.usePrivacy) toggle(tr(R.string.ui_first_party_trackers), tr(R.string.ui_may_break_some_pages), prefs.firstPartyPrivacy) {
                     prefs.sp.edit { putBoolean("ownTrackers", it) }
                 }
-                toggle("Очищать ссылки", "Удалять utm_*, fbclid и другие метки", prefs.sp.getBoolean("cleanLinks", true)) {
+                toggle(tr(R.string.ui_clean_links), tr(R.string.ui_remove_utm_fbclid_and_other_tags), prefs.sp.getBoolean("cleanLinks", true)) {
                     prefs.sp.edit { putBoolean("cleanLinks", it) }
                 }
-                toggle("Применять свои списки", null, prefs.useCustom) { prefs.sp.edit { putBoolean("useCustom", it) } }
+                toggle(tr(R.string.ui_use_custom_lists), null, prefs.useCustom) { prefs.sp.edit { putBoolean("useCustom", it) } }
             }
-            item("Свои списки фильтров", "Локальных правил · ${AdBlocker.customCount}") { manageFilters() }
-            toggle("Скрывать рекламные блоки", "Убирает пустые места от рекламы", prefs.cosmetic) { prefs.cosmetic = it }
-            toggle("Блокировать всплывающие окна", null, prefs.blockPopups) { prefs.blockPopups = it }
-            item("Статистика", "Всего блокировок · ${prefs.blockedTotal}") { showTotals(prefs) }
-            item("Обновить фильтры", "Реклама · ${AdBlocker.ruleCount} · EasyPrivacy · ${AdBlocker.privacyCount} · $updated") {
-                if (AdBlocker.updating) { toast(this@SettingsActivity, "Обновление уже идёт"); return@item }
-                toast(this@SettingsActivity, "Обновляю фильтры…")
+            item(tr(R.string.ui_custom_filter_lists), tr(R.string.ui_local_rules, AdBlocker.customCount)) { manageFilters() }
+            toggle(tr(R.string.ui_hide_ad_spaces), tr(R.string.ui_remove_gaps_left_by_blocked_ads), prefs.cosmetic) { prefs.cosmetic = it }
+            toggle(tr(R.string.ui_block_pop_ups), null, prefs.blockPopups) { prefs.blockPopups = it }
+            item(tr(R.string.ui_statistics), tr(R.string.ui_total_blocked, prefs.blockedTotal)) { showTotals(prefs) }
+            item(tr(R.string.ui_update_filters), tr(R.string.ui_ads_easyprivacy, AdBlocker.ruleCount, AdBlocker.privacyCount, updated)) {
+                if (AdBlocker.updating) { toast(this@SettingsActivity, tr(R.string.ui_update_in_progress)); return@item }
+                toast(this@SettingsActivity, tr(R.string.ui_updating_filters))
                 AdBlocker.update(applicationContext, prefs) { ok ->
                     runOnUiThread {
                         if (isFinishing || isDestroyed) return@runOnUiThread
-                        toast(this@SettingsActivity, if (ok) "Фильтры обновлены" else "Не все списки обновлены")
+                        toast(this@SettingsActivity, if (ok) tr(R.string.ui_filters_updated) else tr(R.string.ui_some_lists_could_not_be_updated))
                         render()
                     }
                 }
             }
             val allowed = prefs.exceptions()
-            if (allowed.isNotEmpty()) item("Сайты-исключения", "Сайтов · ${allowed.size}") {
-                val sheet = GlassSheet(this@SettingsActivity).title("Включить защиту для сайта")
+            if (allowed.isNotEmpty()) item(tr(R.string.ui_site_exceptions), tr(R.string.ui_sites_340, allowed.size)) {
+                val sheet = GlassSheet(this@SettingsActivity).title(tr(R.string.ui_enable_protection_for_site))
                 allowed.sorted().forEach { host ->
                     sheet.row(Ic.SHIELD, host) {
                         prefs.sp.edit { putStringSet("allowSites", prefs.exceptions() - host) }
@@ -170,77 +176,77 @@ class SettingsActivity : Activity() {
             list.post { (list.parent as? ScrollView)?.scrollTo(0, list.getChildAt(protectionIndex).top) }
         }
 
-        section("Конфиденциальность") {
-            toggle("Блокировать сторонние cookies", "Мешает рекламным сетям следить за вами между сайтами. Изредка ломает вход через чужие окна", prefs.block3p) { prefs.block3p = it }
-            toggle("Только защищённые соединения", "Открывать сайты по HTTPS, не грузить незащищённые картинки и видео, не пускать на сайты с поддельным сертификатом", prefs.httpsOnly) { prefs.httpsOnly = it }
-            toggle("Просить сайты не продавать данные", "Сигнал Global Privacy Control и Do Not Track", prefs.gpc) { prefs.gpc = it }
-            toggle("Подсказки поиска", "Пока вы печатаете, запрос отправляется поисковику", prefs.suggestions) { prefs.suggestions = it }
-            toggle("Сохранять историю", null, prefs.saveHistory) { prefs.saveHistory = it }
-            toggle("JavaScript", "Без него многие сайты не работают", prefs.javascript) { prefs.javascript = it }
-            item("Очистить кэш", null) {
+        section(tr(R.string.ui_privacy)) {
+            toggle(tr(R.string.ui_block_third_party_cookies), tr(R.string.ui_limits_cross_site_ad_tracking_may_affect), prefs.block3p) { prefs.block3p = it }
+            toggle(tr(R.string.ui_secure_connections_only), tr(R.string.ui_use_https_block_insecure_images_and_videos), prefs.httpsOnly) { prefs.httpsOnly = it }
+            toggle(tr(R.string.ui_ask_sites_not_to_sell_my_data), tr(R.string.ui_global_privacy_control_and_do_not_track), prefs.gpc) { prefs.gpc = it }
+            toggle(tr(R.string.ui_search_suggestions), tr(R.string.ui_send_queries_to_the_search_engine_as), prefs.suggestions) { prefs.suggestions = it }
+            toggle(tr(R.string.ui_save_history), null, prefs.saveHistory) { prefs.saveHistory = it }
+            toggle("JavaScript", tr(R.string.ui_many_sites_need_it_to_work), prefs.javascript) { prefs.javascript = it }
+            item(tr(R.string.ui_clear_cache), null) {
                 WebView(this@SettingsActivity).apply { clearCache(true); destroy() }
-                toast(this@SettingsActivity, "Кэш очищен")
+                toast(this@SettingsActivity, tr(R.string.ui_cache_cleared))
             }
-            item("Удалить cookies и данные сайтов", "Вы выйдете из аккаунтов на сайтах") {
+            item(tr(R.string.ui_delete_cookies_and_site_data), tr(R.string.ui_you_will_be_signed_out_of_sites)) {
                 CookieManager.getInstance().removeAllCookies(null)
                 WebStorage.getInstance().deleteAllData()
-                toast(this@SettingsActivity, "Данные сайтов удалены")
+                toast(this@SettingsActivity, tr(R.string.ui_site_data_deleted))
             }
-            item("Очистить историю", null) { Db(this@SettingsActivity).clearHistory(); toast(this@SettingsActivity, "История очищена") }
+            item(tr(R.string.ui_clear_history), null) { Db(this@SettingsActivity).clearHistory(); toast(this@SettingsActivity, tr(R.string.ui_history_cleared)) }
         }
 
         section("Astra AI") {
             val has = Astra.installed(this@SettingsActivity)
-            toggle("Функции Astra", if (has) "«Спросить Astra» в меню и при выделении текста. В инкогнито не работает"
-                else "Установи Astra AI, чтобы спрашивать её о страницах", prefs.astra) { prefs.astra = it }
+            toggle(tr(R.string.ui_astra_features), if (has) tr(R.string.ui_ask_astra_in_the_menu_or_when)
+                else tr(R.string.ui_install_astra_ai_to_ask_about_pages), prefs.astra) { prefs.astra = it }
         }
 
-        section("Браузер") {
-            item("Сделать браузером по умолчанию", "Ссылки из других приложений будут открываться в Polaris") {
+        section(tr(R.string.ui_browser)) {
+            item(tr(R.string.ui_set_as_default_browser), tr(R.string.ui_links_from_other_apps_will_open_in)) {
                 val rm = getSystemService(RoleManager::class.java)
                 if (rm.isRoleAvailable(RoleManager.ROLE_BROWSER) && !rm.isRoleHeld(RoleManager.ROLE_BROWSER))
                     startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_BROWSER), 1)
-                else if (rm.isRoleHeld(RoleManager.ROLE_BROWSER)) toast(this@SettingsActivity, "Polaris уже браузер по умолчанию")
+                else if (rm.isRoleHeld(RoleManager.ROLE_BROWSER)) toast(this@SettingsActivity, tr(R.string.ui_polaris_is_already_your_default_browser))
                 else startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
             }
         }
 
-        section("Резервные копии") {
+        section(tr(R.string.ui_backups)) {
             backup.settings { title, sub, click -> item(title, sub, click) }
         }
 
-        section("Обновления") {
-            item("Polaris Browser ${Updater.current(this@SettingsActivity)}", "Проверить обновления на GitHub") { Updater.manualCheck(this@SettingsActivity) }
-            toggle("Проверять обновления автоматически", "Раз в 12 часов при запуске", prefs.sp.getBoolean("autoUpdate", true)) {
+        section(tr(R.string.ui_updates)) {
+            item("Polaris Browser ${Updater.current(this@SettingsActivity)}", tr(R.string.ui_check_github_for_updates)) { Updater.manualCheck(this@SettingsActivity) }
+            toggle(tr(R.string.ui_check_for_updates_automatically), tr(R.string.ui_at_startup_once_every_12_hours), prefs.sp.getBoolean("autoUpdate", true)) {
                 prefs.sp.edit { putBoolean("autoUpdate", it) }
             }
-            toggle("Только стабильные обновления", "Выключите, чтобы получать тестовые версии",
+            toggle(tr(R.string.ui_stable_updates_only), tr(R.string.ui_turn_off_to_get_test_versions),
                 Updater.stableOnly(this@SettingsActivity)) { stable ->
                 if (stable) setStableOnly(true) else confirmPreviewChannel()
             }
-            item("История изменений", "Все выпуски на GitHub") {
+            item(tr(R.string.ui_release_notes), tr(R.string.ui_all_releases_on_github)) {
                 startActivity(Intent(this@SettingsActivity, MainActivity::class.java).setAction(Intent.ACTION_VIEW)
                     .setData(Updater.RELEASES_PAGE.toUri()))
             }
         }
-        section("О приложении") {
+        section(tr(R.string.ui_about)) {
             if (Performance.available(this@SettingsActivity)) {
-                item("Диагностика производительности", if (Performance.running != null) "Идёт запись" else "Запись, автотест и экспорт JSON") {
+                item(tr(R.string.ui_performance_diagnostics), if (Performance.running != null) tr(R.string.ui_recording) else tr(R.string.ui_recording_automatic_tests_and_json_export)) {
                     Performance.menu(this@SettingsActivity)
                 }
             }
-            item("Лицензии открытого ПО", "Библиотеки, фильтры и авторы · офлайн") { showLicenses() }
-            item("Страница проекта", "github.com/${Updater.REPO}") {
+            item(tr(R.string.ui_open_source_licenses), tr(R.string.ui_libraries_filters_and_credits_offline)) { showLicenses() }
+            item(tr(R.string.ui_project_page), "github.com/${Updater.REPO}") {
                 startActivity(Intent(this@SettingsActivity, MainActivity::class.java).setAction(Intent.ACTION_VIEW)
                     .setData("https://github.com/${Updater.REPO}".toUri()))
             }
-            item("Движок", "${WebView.getCurrentWebViewPackage()?.let { "${it.packageName.substringAfterLast('.')} ${it.versionName}" } ?: "WebView"}") {}
+            item(tr(R.string.ui_engine), "${WebView.getCurrentWebViewPackage()?.let { "${it.packageName.substringAfterLast('.')} ${it.versionName}" } ?: "WebView"}") {}
         }
     }
 
     private fun chooseProtection() {
-        val sheet = GlassSheet(this).title("Уровень защиты")
-        val info = listOf("Реклама и сторонние трекеры", "Также трекеры сайта и очистка ссылок", "Выберите фильтры и очистку ссылок")
+        val sheet = GlassSheet(this).title(tr(R.string.ui_protection_level))
+        val info = listOf(tr(R.string.ui_ads_and_third_party_trackers), tr(R.string.ui_also_first_party_trackers_and_link_cleaning), tr(R.string.ui_choose_filters_and_link_cleaning))
         protectionModes.forEachIndexed { index, (id, name) ->
             sheet.row(if (id == prefs.mode) Ic.CHECK else Ic.SHIELD, name, info[index]) {
                 prefs.mode = id
@@ -252,33 +258,33 @@ class SettingsActivity : Activity() {
     }
 
     private fun manageFilters() {
-        val sheet = GlassSheet(this).title("Свои списки фильтров")
-        sheet.content.addView(label(this, "Поддерживаются домены, hosts и правила вида ||example.org^. До 10 файлов и 50 000 правил. Импорт заменяет одноимённый список и включает индивидуальный режим.",
+        val sheet = GlassSheet(this).title(tr(R.string.ui_custom_filter_lists))
+        sheet.content.addView(label(this, tr(R.string.ui_supports_domains_hosts_and_rules_like_example),
             14f, p.dim).apply { maxLines = 6 })
-        sheet.row(Ic.FOLDER, "Импортировать файл") {
+        sheet.row(Ic.FOLDER, tr(R.string.ui_import_file)) {
             sheet.dismiss()
             try {
                 startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
                     type = "*/*"
                 }, 2350)
-            } catch (_: Exception) { toast(this, "Не удалось открыть выбор файла") }
+            } catch (_: Exception) { toast(this, tr(R.string.ui_could_not_open_file_picker)) }
         }
         AdBlocker.localLists.forEach { (name, count) ->
-            sheet.row(Ic.CLOSE, name, "$count · Удалить список") {
+            sheet.row(Ic.CLOSE, name, tr(R.string.ui_delete_list, count)) {
                 sheet.dismiss()
-                val confirm = GlassSheet(this).title("Удалить список?")
-                confirm.row(Ic.CLOSE, "Удалить", name) {
+                val confirm = GlassSheet(this).title(tr(R.string.ui_delete_list_388))
+                confirm.row(Ic.CLOSE, tr(R.string.ui_delete), name) {
                     confirm.dismiss()
                     kotlin.concurrent.thread {
                         val ok = runCatching { AdBlocker.removeCustom(applicationContext, name) }.isSuccess
                         runOnUiThread {
-                            if (!ok) toast(this, "Не удалось удалить список")
+                            if (!ok) toast(this, tr(R.string.ui_could_not_delete_list))
                             if (!isDestroyed) render()
                         }
                     }
                 }
-                confirm.row(null, "Отмена") { confirm.dismiss() }
+                confirm.row(null, tr(R.string.ui_cancel)) { confirm.dismiss() }
                 confirm.showScrollable()
             }
         }
@@ -291,20 +297,20 @@ class SettingsActivity : Activity() {
             remove("updateChecked")
         }
         render()
-        toast(this, if (stable) "Только стабильные версии" else "Тестовые обновления подключены")
+        toast(this, if (stable) tr(R.string.ui_stable_versions_only) else tr(R.string.ui_test_updates_enabled))
     }
 
     private fun confirmPreviewChannel() {
-        val sheet = GlassSheet(this).title("Тестовые обновления")
+        val sheet = GlassSheet(this).title(tr(R.string.ui_test_updates))
         sheet.content.addView(label(this,
-            "Новые функции появятся раньше, но возможны ошибки и потеря данных. При возврате на стабильный канал придётся дождаться более новой версии.",
+            tr(R.string.ui_get_features_earlier_bugs_and_data_loss),
             15f, p.dim).apply {
             maxLines = 12
             setPadding(dp(8), dp(4), dp(8), dp(12))
         })
         var accepted = false
-        sheet.row(Ic.CHECK, "Подключить", color = p.accent) { accepted = true; sheet.dismiss() }
-        sheet.row(Ic.CLOSE, "Отмена") { sheet.dismiss() }
+        sheet.row(Ic.CHECK, tr(R.string.ui_enable), color = p.accent) { accepted = true; sheet.dismiss() }
+        sheet.row(Ic.CLOSE, tr(R.string.ui_cancel)) { sheet.dismiss() }
         sheet.setOnDismissListener {
             if (!isFinishing && !isDestroyed) {
                 if (accepted) setStableOnly(false) else render()
@@ -364,7 +370,7 @@ class SettingsActivity : Activity() {
 
     private fun colorPicker(sec: Section) {
         val head = hbox(this).apply { setPadding(dp(16), dp(14), dp(16), dp(6)) }
-        head.addView(label(this, "Цвет", 16f, p.text), lp(0, WRAP, 1f))
+        head.addView(label(this, tr(R.string.ui_color), 16f, p.text), lp(0, WRAP, 1f))
         head.addView(label(this, accentByKey(prefs.accent).name, 15f, p.dim))
         sec.box.addView(head, lp(MATCH, WRAP))
         ACCENTS.chunked(6).forEachIndexed { index, accents ->
@@ -398,7 +404,7 @@ class SettingsActivity : Activity() {
     private fun pickImage() {
         val i = if (android.os.Build.VERSION.SDK_INT >= 33) Intent(android.provider.MediaStore.ACTION_PICK_IMAGES)
         else Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
-        try { startActivityForResult(i, 7) } catch (_: Exception) { toast(this, "Не удалось открыть галерею") }
+        try { startActivityForResult(i, 7) } catch (_: Exception) { toast(this, tr(R.string.ui_could_not_open_gallery)) }
     }
 
     @Deprecated("Deprecated in Java")
@@ -416,7 +422,7 @@ class SettingsActivity : Activity() {
                     val column = android.provider.OpenableColumns.DISPLAY_NAME
                     val name = contentResolver.query(file, arrayOf(column), null, null, null)?.use {
                         if (it.moveToFirst()) it.getString(0) else null
-                    } ?: "Фильтры"
+                    } ?: tr(R.string.ui_filters)
                     requireNotNull(contentResolver.openInputStream(file)).use { AdBlocker.importCustom(applicationContext, it, name) }
                 }.getOrNull()
                 if (count != null) prefs.sp.edit {
@@ -430,7 +436,7 @@ class SettingsActivity : Activity() {
                 }
                 runOnUiThread {
                     if (isDestroyed || isFinishing) return@runOnUiThread
-                    toast(this, if (count == null) "Не удалось импортировать правила" else "Загружено правил: $count")
+                    toast(this, if (count == null) tr(R.string.ui_could_not_import_rules) else tr(R.string.ui_rules_loaded, count))
                     render()
                 }
             }
@@ -454,8 +460,8 @@ class SettingsActivity : Activity() {
                 true
             } catch (_: Exception) { false }
             runOnUiThread {
-                if (ok) { prefs.homeBgVer = System.currentTimeMillis(); toast(this, "Фон главной обновлён") }
-                else toast(this, "Не удалось открыть изображение")
+                if (ok) { prefs.homeBgVer = System.currentTimeMillis(); toast(this, tr(R.string.ui_home_background_updated)) }
+                else toast(this, tr(R.string.ui_could_not_open_image))
                 render()
             }
         }
