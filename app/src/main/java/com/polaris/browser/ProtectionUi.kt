@@ -18,7 +18,7 @@ internal fun GlassSheet.showScrollable() {
 internal fun MainActivity.showProtection(tab: Tab) {
     val host = tab.host.lowercase().trimEnd('.')
     val secure = tab.url.startsWith("https://", true)
-    val sheet = GlassSheet(this).fromBar(glassBar).title(host.ifEmpty { "О странице" })
+    val sheet = GlassSheet(this).fromBar(glassBar).title(host.ifEmpty { tr(R.string.ui_page_info) })
     if (tab.incognito) Incog.secure(sheet.window, true)
     val allowed = siteAllowed(tab, host)
     val enabled = prefs.adblock && !allowed
@@ -28,15 +28,15 @@ internal fun MainActivity.showProtection(tab: Tab) {
         setPadding(dp(14), dp(12), dp(14), dp(12))
     }
     val status = when {
-        !prefs.adblock -> "Блокировка выключена"
-        allowed -> "Сайт в исключениях"
-        else -> protectionModes.first { it.first == prefs.mode }.second + " защита"
+        !prefs.adblock -> tr(R.string.ui_blocking_off)
+        allowed -> tr(R.string.ui_site_excluded)
+        else -> tr(R.string.ui_protection, protectionModes.first { it.first == prefs.mode }.second)
     }
     panel.addView(label(this, status, 15f, accent, true))
     val counts = tab.hits
     val row = hbox(this).apply { setPadding(0, dp(12), 0, dp(6)) }
     val colors = listOf(0xff91baff.toInt(), 0xffc7a2ff.toInt(), 0xffffb664.toInt())
-    val names = listOf("Реклама", "Трекеры", "Свой список")
+    val names = listOf(tr(R.string.ui_ads), tr(R.string.ui_trackers), tr(R.string.ui_custom_list))
     val bar = hbox(this).apply { background = rounded(this@showProtection, p.field, 3f) }
     for (hit in Hit.entries) {
         val n = counts[hit]
@@ -50,13 +50,13 @@ internal fun MainActivity.showProtection(tab: Tab) {
     }
     panel.addView(row)
     panel.addView(bar, lp(MATCH, dp(4)))
-    panel.addView(label(this, if (tab.incognito) "На этой странице · без сохранения" else "Заблокировано на этой странице", 12f, p.dim)
+    panel.addView(label(this, if (tab.incognito) tr(R.string.ui_this_page_only_not_saved) else tr(R.string.ui_blocked_on_this_page), 12f, p.dim)
         .apply { setPadding(0, dp(9), 0, 0) })
     sheet.content.addView(panel, lp(MATCH, WRAP))
     if (host.isNotEmpty() && prefs.adblock) {
         val matched = matchingSite(host, if (tab.incognito) tab.privateExceptions else prefs.exceptions())
-        sheet.row(Ic.SHIELD, if (allowed) "Включить защиту" else "Отключить на сайте",
-            if (tab.incognito) "Только в этой вкладке" else matched ?: host, accent) {
+        sheet.row(Ic.SHIELD, if (allowed) tr(R.string.ui_enable_protection) else tr(R.string.ui_disable_for_this_site),
+            if (tab.incognito) tr(R.string.ui_this_tab_only) else matched ?: host, accent) {
             sheet.dismiss()
             if (cur !== tab || !tab.host.trimEnd('.').equals(host, true)) return@row
             if (tab.incognito) {
@@ -65,9 +65,9 @@ internal fun MainActivity.showProtection(tab: Tab) {
             tab.web?.reload()
         }
     }
-    sheet.row(if (secure) Ic.LOCK else Ic.GLOBE, if (secure) "Соединение защищено" else "Соединение не защищено",
-        if (secure) "Данные шифруются (HTTPS)" else "Не вводите здесь пароли и карты") {}
-    sheet.row(Ic.TUNE, "Настройки защиты", "Для всех сайтов") {
+    sheet.row(if (secure) Ic.LOCK else Ic.GLOBE, if (secure) tr(R.string.ui_connection_secure) else tr(R.string.ui_connection_not_secure),
+        if (secure) tr(R.string.ui_data_is_encrypted_https) else tr(R.string.ui_do_not_enter_passwords_or_card_numbers)) {}
+    sheet.row(Ic.TUNE, tr(R.string.ui_protection_settings), tr(R.string.ui_all_sites)) {
         sheet.dismiss()
         startActivity(Intent(this, SettingsActivity::class.java).putExtra("protection", true))
     }
@@ -75,19 +75,19 @@ internal fun MainActivity.showProtection(tab: Tab) {
 }
 
 internal fun SettingsActivity.showTotals(prefs: Prefs) {
-    val sheet = GlassSheet(this).title("Блокировки")
+    val sheet = GlassSheet(this).title(tr(R.string.ui_blocked_requests))
     val total = prefs.blockedTotal
     val counts = Hit.entries.map { prefs.sp.getLong("hits_" + it.name, 0L) }
-    val rows = listOf("Реклама", "Трекеры", "Свой список", "До версии 2.34")
+    val rows = listOf(tr(R.string.ui_ads), tr(R.string.ui_trackers), tr(R.string.ui_custom_list), tr(R.string.ui_before_version_2_34))
     val values = counts + (total - counts.sum()).coerceAtLeast(0)
-    sheet.content.addView(label(this, "Всего · $total", 21f, Palette.cur.accent, true))
+    sheet.content.addView(label(this, tr(R.string.ui_total, total), 21f, Palette.cur.accent, true))
     rows.forEachIndexed { index, name ->
         val line = hbox(this)
         line.addView(label(this, name), lp(0, WRAP, 1f))
         line.addView(label(this, values[index].toString(), 16f, Palette.cur.text, true))
         sheet.content.addView(line, lp(MATCH, dp(40)))
     }
-    sheet.content.addView(label(this, "С версии 2.34 запросы инкогнито не учитываются. Адреса сайтов не сохраняются в статистике.", 13f, Palette.cur.dim).apply { maxLines = 4 })
-    sheet.row(Ic.CHECK, "Готово") { sheet.dismiss() }
+    sheet.content.addView(label(this, tr(R.string.ui_since_version_2_34_incognito_requests_are), 13f, Palette.cur.dim).apply { maxLines = 4 })
+    sheet.row(Ic.CHECK, tr(R.string.ui_done)) { sheet.dismiss() }
     sheet.showScrollable()
 }

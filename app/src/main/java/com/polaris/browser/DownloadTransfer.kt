@@ -14,7 +14,7 @@ internal interface DownloadTarget {
     fun discard()
 }
 
-internal class DownloadFailure(message: String) : IOException(message)
+internal class DownloadFailure(@param:androidx.annotation.StringRes val reason: Int, vararg val details: Any) : IOException()
 
 /** One worker owns the pending file. Only a strong validator for the same final URL permits append. */
 internal class DownloadTransfer {
@@ -36,7 +36,7 @@ internal class DownloadTransfer {
     }
 
     private fun checkActive() {
-        if (cancelled) throw IOException("Отменено")
+        if (cancelled) throw IOException("Cancelled")
     }
 
     fun run(url: String, headers: Map<String, String>, target: DownloadTarget,
@@ -56,7 +56,7 @@ internal class DownloadTransfer {
             }
             checkActive()
             if (target.size() != done || (total >= 0 && done != total))
-                throw DownloadFailure("Размер файла не совпадает")
+                throw DownloadFailure(R.string.ui_file_size_mismatch)
             total = done
             target.publish()
             synchronized(this) {
@@ -75,7 +75,7 @@ internal class DownloadTransfer {
         repeat(12) {
             checkActive()
             if (url.protocol !in setOf("https", "http") || url.userInfo != null)
-                throw DownloadFailure("Недопустимый адрес загрузки")
+                throw DownloadFailure(R.string.ui_invalid_download_url)
             val c = url.openConnection() as HttpURLConnection
             connection = c
             try {
@@ -95,7 +95,7 @@ internal class DownloadTransfer {
                 }
                 val code = c.responseCode
                 if (code in listOf(301, 302, 303, 307, 308)) {
-                    val next = URL(url, c.getHeaderField("Location") ?: throw DownloadFailure("Нет адреса перенаправления"))
+                    val next = URL(url, c.getHeaderField("Location") ?: throw DownloadFailure(R.string.ui_missing_redirect_url))
                     trusted = trusted && SecurityPolicy.sameOrigin(url, next)
                     url = next
                     return@repeat
@@ -105,15 +105,15 @@ internal class DownloadTransfer {
                     tag = null
                     return@repeat
                 }
-                if (code != 200 && code != 206) throw DownloadFailure("Ошибка сервера ($code)")
+                if (code != 200 && code != 206) throw DownloadFailure(R.string.ui_server_error, code)
                 if (!c.contentEncoding.isNullOrBlank() && !c.contentEncoding.equals("identity", true))
-                    throw DownloadFailure("Неподдерживаемое кодирование ответа")
+                    throw DownloadFailure(R.string.ui_unsupported_response_encoding)
                 val length = c.getHeaderField("Content-Length")?.let {
-                    it.trim().toLongOrNull()?.takeIf { n -> n >= 0 } ?: throw DownloadFailure("Некорректный размер")
+                    it.trim().toLongOrNull()?.takeIf { n -> n >= 0 } ?: throw DownloadFailure(R.string.ui_invalid_size)
                 } ?: -1L
                 val validator = c.getHeaderField("ETag")?.trim()?.takeIf { strongTag.matches(it) }
                 if (code == 206) {
-                    if (!ranged) throw DownloadFailure("Незапрошенный фрагмент файла")
+                    if (!ranged) throw DownloadFailure(R.string.ui_unexpected_file_segment)
                     val size = rangeSize(c.getHeaderField("Content-Range"), length)
                     if (size == null || validator != tag) {
                         resume = false
@@ -122,7 +122,7 @@ internal class DownloadTransfer {
                     }
                     total = size
                 } else {
-                    if (c.getHeaderField("Content-Range") != null) throw DownloadFailure("Некорректный диапазон")
+                    if (c.getHeaderField("Content-Range") != null) throw DownloadFailure(R.string.ui_invalid_range)
                     done = 0
                     total = length
                     source = url.toExternalForm()
@@ -137,21 +137,21 @@ internal class DownloadTransfer {
                             val n = input.read(buffer)
                             if (n < 0) break
                             checkActive()
-                            if (total >= 0 && n > total - done) throw DownloadFailure("Превышен размер файла")
+                            if (total >= 0 && n > total - done) throw DownloadFailure(R.string.ui_file_size_exceeded)
                             out.write(buffer, 0, n)
                             done += n
                             progress()
                         }
                     }
                 }
-                if (total >= 0 && done != total) throw IOException("Неполный файл")
+                if (total >= 0 && done != total) throw IOException("Incomplete file")
                 return
             } finally {
                 connection = null
                 c.disconnect()
             }
         }
-        throw DownloadFailure("Слишком много перенаправлений")
+        throw DownloadFailure(R.string.ui_too_many_redirects)
     }
 
     private fun rangeSize(value: String?, length: Long): Long? {

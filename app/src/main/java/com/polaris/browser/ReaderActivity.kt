@@ -45,7 +45,7 @@ class ReaderActivity : Activity() {
         if (pendingIncognito) {
             Incog.secure(window, true)
             if (!Incog.attach(web)) {
-                toast(this, "Приватный профиль недоступен")
+                toast(this, tr(R.string.ui_private_profile_unavailable))
                 finish()
                 return
             }
@@ -101,7 +101,7 @@ class ReaderActivity : Activity() {
               table{display:block;overflow-x:auto;border-collapse:collapse}
             </style></head><body>
             <h1 class="t">$title</h1>
-            <div class="m">${Html.escapeHtml(by)}${if (by.isNotEmpty()) " · " else ""}≈ $minutes мин чтения</div>
+            <div class="m">${Html.escapeHtml(by)}${if (by.isNotEmpty()) " · " else ""}${tr(R.string.reading_time, minutes)}</div>
             ${data.optString("c")}
             </body></html>
         """.trimIndent()
@@ -126,13 +126,13 @@ class ReaderActivity : Activity() {
         }, lp(0, WRAP, 1f))
         bar.addView(iconButton(this, Ic.TEXT, color = p.text) { settings() })
         bar.addView(iconButton(this, Ic.SHARE, color = p.text) {
-            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), "Поделиться"))
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), tr(R.string.ui_share)))
         })
     }
 
     private fun settings() {
         val p = Palette.cur
-        val s = GlassSheet(this).title("Вид текста")
+        val s = GlassSheet(this).title(tr(R.string.ui_text_appearance))
         val sizeRow = hbox(this).apply { setPadding(dp(6), 0, dp(6), dp(10)) }
         val sizeLbl = label(this, "${prefs.readerSize}", 16f, p.text, true).apply { gravity = Gravity.CENTER }
         fun btn(t: String, on: () -> Unit) = TextView(this).apply {
@@ -146,7 +146,7 @@ class ReaderActivity : Activity() {
         sizeRow.addView(btn("A+") { prefs.readerSize = (prefs.readerSize + 1).coerceAtMost(30); sizeLbl.text = "${prefs.readerSize}"; render() }, lp(0, dp(46), 1f))
         s.content.addView(sizeRow)
 
-        s.row(Ic.TEXT, if (prefs.readerSerif) "Шрифт: с засечками" else "Шрифт: без засечек", "Нажмите, чтобы сменить") {
+        s.row(Ic.TEXT, if (prefs.readerSerif) tr(R.string.ui_font_serif) else tr(R.string.ui_font_sans_serif), tr(R.string.ui_tap_to_change)) {
             prefs.readerSerif = !prefs.readerSerif; s.dismiss(); render()
         }
         s.show()

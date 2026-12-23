@@ -104,16 +104,16 @@ object Updater {
 
     /** Manual check from Settings: always reports the result. */
     fun manualCheck(act: Activity) {
-        toast(act, "Проверяю обновления…")
+        toast(act, tr(R.string.ui_checking_for_updates))
         val stable = stableOnly(act)
         thread {
             val r = fetchLatest(stable)
             act.runOnUiThread {
                 if (act.isDestroyed || act.isFinishing || stableOnly(act) != stable) return@runOnUiThread
                 when {
-                    r == null -> toast(act, "Не удалось связаться с GitHub")
+                    r == null -> toast(act, tr(R.string.ui_could_not_reach_github))
                     eligible(act, r.version) -> offer(act, r)
-                    else -> toast(act, "Нет новых обновлений для выбранного канала")
+                    else -> toast(act, tr(R.string.ui_no_updates_for_this_channel))
                 }
             }
         }
@@ -124,14 +124,14 @@ object Updater {
         val test = UpdateVersion.parse(r.version)?.preview != null
         val s = GlassSheet(act)
         val body = vbox(act)
-        val title = if (test) "Тестовая версия ${r.version}" else "Доступна версия ${r.version}"
+        val title = if (test) tr(R.string.ui_test_version, r.version) else tr(R.string.ui_version_available, r.version)
         body.addView(label(act, title, 19f, p.text, true).apply {
             maxLines = Int.MAX_VALUE
             ellipsize = null
             setPadding(act.dp(8), act.dp(2), act.dp(8), act.dp(12))
         })
         val sizeTxt = if (r.size > 0) android.text.format.Formatter.formatShortFileSize(act, r.size) else ""
-        body.addView(label(act, "Сейчас установлена ${current(act)}" + if (sizeTxt.isNotEmpty()) " · $sizeTxt" else "", 13.5f, p.dim)
+        body.addView(label(act, tr(R.string.ui_installed_491, current(act)) + if (sizeTxt.isNotEmpty()) " · $sizeTxt" else "", 13.5f, p.dim)
             .apply { setPadding(act.dp(8), 0, act.dp(8), act.dp(8)) })
         if (r.notes.isNotBlank()) {
             val notes = label(act, r.notes.replace(Regex("[#*`>]+ ?"), "").trim(), 14.5f, p.text).apply {
@@ -165,24 +165,24 @@ object Updater {
             setOnClickListener { on(this) }
             pressable(0.95f)
         }
-        row.addView(btn("Позже", false) {
+        row.addView(btn(tr(R.string.ui_later), false) {
             act.getSharedPreferences("polaris", 0).edit { putString("skipVersion", r.version) }; s.dismiss()
         }, lp(0, WRAP, 1f).apply { marginEnd = act.dp(8) })
-        row.addView(btn("Обновить", true) { b ->
+        row.addView(btn(tr(R.string.ui_update_242), true) { b ->
             if (!eligible(act, r.version)) { s.dismiss(); return@btn }
             if (!act.packageManager.canRequestPackageInstalls()) {
-                toast(act, "Разрешите Polaris устанавливать приложения и нажмите «Обновить» ещё раз")
+                toast(act, tr(R.string.ui_allow_polaris_to_install_apps_then_tap))
                 act.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${act.packageName}".toUri()))
                 return@btn
             }
-            b.isEnabled = false; b.text = "Загрузка…"; bar.visibility = android.view.View.VISIBLE
-            download(act, r, { pct -> bar.progress = pct; b.text = act.getString(R.string.download_percent, pct) }) { file ->
+            b.isEnabled = false; b.text = tr(R.string.ui_downloading_494); bar.visibility = android.view.View.VISIBLE
+            download(act, r, { pct -> bar.progress = pct; b.text = tr(R.string.download_percent, pct) }) { file ->
                 if (!s.isShowing || act.isDestroyed || act.isFinishing || !eligible(act, r.version)) {
                     file?.delete()
                     return@download
                 }
-                if (file == null) { b.isEnabled = true; b.text = "Повторить"; toast(act, "Не удалось скачать или проверить обновление"); return@download }
-                b.text = "Установка…"
+                if (file == null) { b.isEnabled = true; b.text = tr(R.string.ui_retry); toast(act, tr(R.string.ui_could_not_download_or_verify_update)); return@download }
+                b.text = tr(R.string.ui_installing)
                 try { install(act, file) } finally { file.delete() }
                 s.dismiss()
             }
@@ -251,7 +251,7 @@ object Updater {
                             PackageInstaller.STATUS_SUCCESS -> { try { app.unregisterReceiver(this) } catch (_: Exception) {} }
                             else -> {
                                 try { app.unregisterReceiver(this) } catch (_: Exception) {}
-                                toast(c, "Установка не удалась: " + (i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "ошибка"))
+                                toast(c, tr(R.string.ui_installation_failed) + (i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: tr(R.string.ui_error)))
                             }
                         }
                     }
@@ -261,7 +261,7 @@ object Updater {
                 session.commit(pending.intentSender)
             }
         } catch (e: Exception) {
-            toast(act, "Установка не удалась: ${e.message}")
+            toast(act, tr(R.string.ui_installation_failed_500, e.message))
         }
     }
 }

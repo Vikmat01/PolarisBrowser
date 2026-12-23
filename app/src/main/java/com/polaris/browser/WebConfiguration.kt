@@ -10,7 +10,7 @@ import androidx.webkit.WebViewFeature
 
 @SuppressLint("SetJavaScriptEnabled")
 internal fun MainActivity.configuredWeb(t: Tab): WebView? {
-    // Sites keep their own look; only the explicit "Тёмные сайты" switch darkens them.
+    // Sites keep their own look; only the explicit tr(R.string.ui_dark_websites) switch darkens them.
     val darkWeb = prefs.forceDark
     val ctx = ContextThemeWrapper(this, if (darkWeb) android.R.style.Theme_Material_NoActionBar else android.R.style.Theme_Material_Light_NoActionBar)
     val w = WebView(ctx)

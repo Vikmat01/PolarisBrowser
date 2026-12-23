@@ -4,22 +4,22 @@ import android.graphics.Typeface
 
 private data class Document(val title: String, val caption: String, val file: String)
 
-private val documents = listOf(
+private val documents get() = listOf(
     Document("GNU GPL v3", "Polaris Browser", "LICENSE"),
-    Document("Apache License 2.0", "Библиотеки, режим чтения и значки", "Apache-2.0.txt"),
-    Document("Библиотеки", "Названия, версии и лицензии", "dependencies.txt"),
-    Document("Авторы и источники", "Компоненты и фильтры сайтов", "THIRD_PARTY_NOTICES.md"),
-    Document("Материалы Polaris", "Графика и встроенный фильтр", "ASSETS.md")
+    Document("Apache License 2.0", tr(R.string.ui_libraries_reader_mode_and_icons), "Apache-2.0.txt"),
+    Document(tr(R.string.ui_libraries), tr(R.string.ui_names_versions_and_licenses), "dependencies.txt"),
+    Document(tr(R.string.ui_credits_and_sources), tr(R.string.ui_components_and_site_filters), "THIRD_PARTY_NOTICES.md"),
+    Document(tr(R.string.ui_polaris_assets), tr(R.string.ui_artwork_and_built_in_filter), "ASSETS.md")
 )
 
 internal fun SettingsActivity.showLicenses() {
-    val index = GlassSheet(this).title("Лицензии открытого ПО")
+    val index = GlassSheet(this).title(tr(R.string.ui_open_source_licenses))
     documents.forEach { doc ->
         index.row(null, doc.title, doc.caption) {
             val text = try {
                 assets.open("legal/${doc.file}").bufferedReader().use { it.readText() }
             } catch (_: java.io.IOException) {
-                toast(this, "Не удалось открыть документ")
+                toast(this, tr(R.string.ui_could_not_open_document))
                 return@row
             }
             val sheet = GlassSheet(this).title(doc.title)

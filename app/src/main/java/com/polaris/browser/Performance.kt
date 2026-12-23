@@ -228,18 +228,18 @@ internal object Performance {
         val r = running ?: return
         if (!r.manual) return
         a.root.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-        android.widget.Toast.makeText(a, "Теперь пользуйтесь браузером как обычно в течение минуты. Оставайтесь в приложении.", android.widget.Toast.LENGTH_LONG).show()
+        android.widget.Toast.makeText(a, tr(R.string.ui_browse_as_usual_for_one_minute_stay), android.widget.Toast.LENGTH_LONG).show()
         val end = Runnable {
             if (running !== r) return@Runnable
             stop("completed")
             savePartial(a)
             if (!a.isFinishing && !a.isDestroyed) {
-                val sheet = GlassSheet(a).title("Диагностика завершена")
-                sheet.row(Ic.SHARE, "Поделиться отчётом", "Один JSON · без адресов страниц") {
+                val sheet = GlassSheet(a).title(tr(R.string.ui_diagnostics_complete))
+                sheet.row(Ic.SHARE, tr(R.string.ui_share_report), tr(R.string.ui_one_json_file_no_page_urls)) {
                     sheet.dismiss()
                     share(a, r)
                 }
-                sheet.row(Ic.CLOSE, "Закрыть", "Отчёт доступен в настройках диагностики") { sheet.dismiss() }
+                sheet.row(Ic.CLOSE, tr(R.string.ui_close), tr(R.string.ui_report_available_in_diagnostics_settings)) { sheet.dismiss() }
                 sheet.showScrollable()
             }
         }
@@ -248,7 +248,7 @@ internal object Performance {
     }
 
     private fun share(a: Activity, r: Recording) {
-        toast(a, "Подготовка отчёта…")
+        toast(a, tr(R.string.ui_preparing_report))
         storage.execute {
             val intent = runCatching {
                 val dir = java.io.File(a.cacheDir, "performance-reports")
@@ -262,8 +262,8 @@ internal object Performance {
             }.getOrNull()
             handler.post {
                 if (!a.isDestroyed && !a.isFinishing) runCatching {
-                    a.startActivity(Intent.createChooser(requireNotNull(intent), "Поделиться отчётом"))
-                }.onFailure { toast(a, "Не удалось отправить. Сохраните JSON через настройки диагностики") }
+                    a.startActivity(Intent.createChooser(requireNotNull(intent), tr(R.string.ui_share_report)))
+                }.onFailure { toast(a, tr(R.string.ui_could_not_share_save_the_json_in)) }
             }
         }
     }
@@ -302,12 +302,12 @@ internal object Performance {
 
     fun menu(a: SettingsActivity, advanced: Boolean = false) {
         if (!available(a)) return
-        val sheet = GlassSheet(a).title("Диагностика производительности")
+        val sheet = GlassSheet(a).title(tr(R.string.ui_performance_diagnostics))
         val r = running
         val saved = finished
-        sheet.content.addView(label(a, "Только локально · до 5 минут. Без адресов и содержимого страниц. Новая запись заменит предыдущую. Экспортируйте до выхода из приложения.", 14f, Palette.cur.dim).apply { maxLines = 6 })
+        sheet.content.addView(label(a, tr(R.string.ui_local_only_up_to_5_minutes_no), 14f, Palette.cur.dim).apply { maxLines = 6 })
         if (r != null) {
-            sheet.row(Ic.CLOSE, "Остановить", "Записано кадров · ${r.log.frames}") {
+            sheet.row(Ic.CLOSE, tr(R.string.ui_stop), tr(R.string.ui_frames_recorded, r.log.frames)) {
                 stop()
                 sheet.dismiss()
                 menu(a)
@@ -322,50 +322,50 @@ internal object Performance {
                     else -> "manual"
                 }
                 val status = when (saved?.result) {
-                    null -> "Сохранённый отчёт"
-                    "activity_paused" -> "Приложение приостановлено"
-                    "screen_off" -> "Экран выключен"
-                    "user_cancelled", "back" -> "Остановлено пользователем"
-                    "timeout" -> "Истекло время записи"
-                    "interrupted" -> "Тест прерван"
-                    else -> "Кадров ${saved.log.frames} · сверх бюджета ${saved.log.late}"
+                    null -> tr(R.string.ui_saved_report)
+                    "activity_paused" -> tr(R.string.ui_app_paused)
+                    "screen_off" -> tr(R.string.ui_screen_off)
+                    "user_cancelled", "back" -> tr(R.string.ui_stopped_by_user)
+                    "timeout" -> tr(R.string.ui_recording_timed_out)
+                    "interrupted" -> tr(R.string.ui_test_interrupted)
+                    else -> tr(R.string.ui_frames_late, saved.log.frames, saved.log.late)
                 }
-                sheet.row(Ic.DOWNLOAD, "Экспортировать отчёт", status) {
+                sheet.row(Ic.DOWNLOAD, tr(R.string.ui_export_report), status) {
                     val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                         .setType("application/json").putExtra(Intent.EXTRA_TITLE, "Polaris-$kind-${System.currentTimeMillis()}.json")
-                    try { a.startActivityForResult(intent, EXPORT) } catch (_: Exception) { toast(a,"Не удалось открыть выбор файла") }
+                    try { a.startActivityForResult(intent, EXPORT) } catch (_: Exception) { toast(a,tr(R.string.ui_could_not_open_file_picker)) }
                 }
             }
             if (saved?.suite == true) {
-                sheet.row(Ic.SHARE, "Поделиться отчётом") { share(a, saved) }
+                sheet.row(Ic.SHARE, tr(R.string.ui_share_report)) { share(a, saved) }
             }
             if (!advanced) {
-                sheet.row(Ic.PLAY, "Начать комплексный тест", "≈ 3 мин 10 с · один JSON") {
+                sheet.row(Ic.PLAY, tr(R.string.ui_start_full_test), tr(R.string.ui_3_min_10_s_one_json_file)) {
                     start(a, true, Experiment(), suite = true)
                     sheet.dismiss()
                     a.finish()
                 }
-                sheet.content.addView(label(a, "Дождитесь сигнала, затем минуту пользуйтесь браузером. Записываются типы действий, стек при зависаниях и состояние устройства. Отправка вручную.", 14f, Palette.cur.dim).apply { maxLines = 10 })
-                sheet.row(Ic.TUNE, "Расширенная диагностика", "Запустить отдельный тест") {
+                sheet.content.addView(label(a, tr(R.string.ui_wait_for_the_signal_then_browse_for), 14f, Palette.cur.dim).apply { maxLines = 10 })
+                sheet.row(Ic.TUNE, tr(R.string.ui_advanced_diagnostics), tr(R.string.ui_run_individual_test)) {
                     sheet.dismiss()
                     menu(a, advanced = true)
                 }
                 sheet.showScrollable()
                 return
             }
-            sheet.row(Ic.TUNE, "Сравнительный тест", "6 прогонов · 90 с · качество фиксировано") {
+            sheet.row(Ic.TUNE, tr(R.string.ui_comparison_test), tr(R.string.ui_6_runs_90_s_fixed_quality)) {
                 start(a, true, Experiment(), compare = true)
                 sheet.dismiss()
                 a.finish()
             }
             var options = Experiment()
-            sheet.row(Ic.PLAY, "Начать запись", "Для остановки вернитесь сюда") {
+            sheet.row(Ic.PLAY, tr(R.string.ui_start_recording), tr(R.string.ui_return_here_to_stop)) {
                 start(a, false, options); sheet.dismiss(); a.finish()
             }
-            sheet.row(Ic.HISTORY, "Автоматический тест", "12 локальных вкладок · около 15 секунд") {
+            sheet.row(Ic.HISTORY, tr(R.string.ui_automatic_test_183), tr(R.string.ui_12_local_tabs_about_15_seconds)) {
                 start(a, true, options); sheet.dismiss(); a.finish()
             }
-            sheet.content.addView(label(a, "Только для ручной записи и одиночного автотеста", 14f, Palette.cur.dim).apply { maxLines = 3 })
+            sheet.content.addView(label(a, tr(R.string.ui_manual_recording_and_single_automatic_test_only), 14f, Palette.cur.dim).apply { maxLines = 3 })
             fun toggle(title: String, change: (Boolean) -> Unit) {
                 val sw = android.widget.Switch(a).apply {
                     tintSwitch(this)
@@ -376,11 +376,11 @@ internal object Performance {
                 val row = sheet.row(null, title) { sw.toggle() }
                 row.addView(sw)
             }
-            toggle("Без фона строки адреса") { options = options.copy(noBar = it) }
-            toggle("Без фона панелей") { options = options.copy(noPanels = it) }
-            toggle("Без создания миниатюр") { options = options.copy(noThumbs = it) }
-            toggle("Без анимации главной") { options = options.copy(noHome = it) }
-            toggle("Зафиксировать качество") { options = options.copy(lock = if (it) Effects.level else null) }
+            toggle(tr(R.string.ui_no_address_bar_background)) { options = options.copy(noBar = it) }
+            toggle(tr(R.string.ui_no_panel_backgrounds)) { options = options.copy(noPanels = it) }
+            toggle(tr(R.string.ui_skip_thumbnails)) { options = options.copy(noThumbs = it) }
+            toggle(tr(R.string.ui_no_home_animation)) { options = options.copy(noHome = it) }
+            toggle(tr(R.string.ui_lock_quality)) { options = options.copy(lock = if (it) Effects.level else null) }
         }
         sheet.showScrollable()
     }
@@ -396,7 +396,7 @@ internal object Performance {
                     if (r != null) r.write(out) else file.inputStream().use { it.copyTo(out) }
                 }
             }.isSuccess
-            handler.post { toast(app, if (ok) "Отчёт сохранён" else "Не удалось записать файл") }
+            handler.post { toast(app, if (ok) tr(R.string.ui_report_saved) else tr(R.string.ui_could_not_write_file)) }
         }
     }
 }

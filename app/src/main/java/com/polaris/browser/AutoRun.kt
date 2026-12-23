@@ -29,7 +29,7 @@ internal class AutoRun private constructor(private val activity: MainActivity) {
     private val handler = Handler(Looper.getMainLooper())
     private val pages = ViewFlipper(activity)
     private val tabs = MutableList(12) { n ->
-        Tab(-100L - n, false).apply { title = "Тест ${n + 1}"; url = "https://example.invalid/$n" }
+        Tab(-100L - n, false).apply { title = tr(R.string.ui_test, n + 1); url = "https://example.invalid/$n" }
     }
     private var dialog: GlassSheet? = null
 
@@ -42,7 +42,7 @@ internal class AutoRun private constructor(private val activity: MainActivity) {
                 gravity = Gravity.CENTER
                 setTextColor(Palette.cur.text)
                 textSize = 18f
-                text = activity.getString(R.string.perf_page, index + 1, tab.title)
+                text = tr(R.string.perf_page, index + 1, tab.title)
             })
         }
         activity.root.addView(pages, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -52,7 +52,7 @@ internal class AutoRun private constructor(private val activity: MainActivity) {
             topMargin = activity.dp(64)
         })
         if (Performance.running?.suite == true) {
-            (pages.currentView as TextView).text = activity.getString(R.string.perf_prepare)
+            (pages.currentView as TextView).text = tr(R.string.perf_prepare)
             handler.postDelayed({ nextStage() }, Suite.PREP)
         } else handler.postDelayed({ cycle(0) }, TrialClock.SETTLE)
     }
@@ -68,7 +68,7 @@ internal class AutoRun private constructor(private val activity: MainActivity) {
             pages.addView(TextView(activity).apply {
                 gravity = Gravity.CENTER
                 setTextColor(Palette.cur.text)
-                text = activity.getString(R.string.perf_restore)
+                text = tr(R.string.perf_restore)
             })
             Effects.onChange?.invoke()
             handler.postDelayed({ nextStage() }, Suite.REST)
@@ -92,21 +92,21 @@ internal class AutoRun private constructor(private val activity: MainActivity) {
         val trial = recording.trials.size - if (recording.suite) 1 else 0
         val total = recording.plan.size - if (recording.suite) 3 else 0
         val stage = when (recording.trials.last().name) {
-            "warmup" -> "Прогрев"
-            "baseline" -> "Исходный режим"
-            "baselineRepeat" -> "Повтор исходного режима"
-            "noBar" -> "Без захвата фона строки"
-            "noPanels" -> "Без захвата фона панелей"
-            "noGlassCopies" -> "Без обоих захватов"
-            "noThumbnails" -> "Без миниатюр"
-            else -> "Автотест"
+            "warmup" -> tr(R.string.ui_warm_up)
+            "baseline" -> tr(R.string.ui_baseline)
+            "baselineRepeat" -> tr(R.string.ui_repeat_baseline)
+            "noBar" -> tr(R.string.ui_no_address_bar_capture)
+            "noPanels" -> tr(R.string.ui_no_panel_capture)
+            "noGlassCopies" -> tr(R.string.ui_both_captures_off)
+            "noThumbnails" -> tr(R.string.ui_no_thumbnails)
+            else -> tr(R.string.ui_automatic_test)
         }
         progress.max = total * TrialClock.STEPS
         progress.progress = (trial - 1) * TrialClock.STEPS + step + 1
         val seconds = TrialClock.remainingSeconds(total, trial, step) +
             if (recording.suite) 70 - (if (name == "warmup") 5 else 0) else 0
         for (n in step * 2..step * 2 + 1) {
-            (pages.getChildAt(n) as TextView).text = activity.getString(
+            (pages.getChildAt(n) as TextView).text = tr(
                 R.string.perf_trial, trial, total, stage, seconds, n + 1)
         }
         val index = step * 2
@@ -143,6 +143,6 @@ internal class AutoRun private constructor(private val activity: MainActivity) {
         Performance.stop(result)
         if (result != "completed") Performance.savePartial(activity)
         if (!activity.isFinishing && !activity.isDestroyed)
-            toast(activity, "Запись остановлена. Экспорт в настройках диагностики")
+            toast(activity, tr(R.string.ui_recording_stopped_export_from_diagnostics))
     }
 }

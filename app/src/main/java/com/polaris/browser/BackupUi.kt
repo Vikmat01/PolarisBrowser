@@ -24,38 +24,38 @@ internal class BackupUi(private val a: Activity, private val refresh: () -> Unit
     private var busy = false
 
     fun settings(add: (String, String, () -> Unit) -> Unit) {
-        add("Создать копию", "Закладки, вкладки, настройки и расширения") { make(false) }
+        add(tr(R.string.ui_create_backup), tr(R.string.ui_bookmarks_tabs_settings_and_extensions)) { make(false) }
         fun pick(code: Int) = launch(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
         }, code)
-        add("Проверить копию", "Проверка пароля и файла без восстановления") { pick(verify) }
-        add("Восстановить из файла", "Выберите данные после ввода пароля") { pick(load) }
+        add(tr(R.string.ui_verify_backup), tr(R.string.ui_check_password_and_file_without_restoring)) { pick(verify) }
+        add(tr(R.string.ui_restore_from_file), tr(R.string.ui_enter_the_password_to_select_data)) { pick(load) }
         val on = DailyBackup.enabled(ctx)
-        add("Ежедневная копия", if (on) "Включена · Отключить" else "Выключена · Хранится на устройстве") {
-            if (!on) make(true) else work("Не удалось отключить расписание", { DailyBackup.disable(ctx) }) { refresh() }
+        add(tr(R.string.ui_daily_backup), if (on) tr(R.string.ui_on_turn_off) else tr(R.string.ui_off_stored_on_device)) {
+            if (!on) make(true) else work(tr(R.string.ui_could_not_turn_off_scheduled_backups), { DailyBackup.disable(ctx) }) { refresh() }
         }
         val last = DailyBackup.last(ctx)
         if (last > 0) {
             val date = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(last))
-            add("Последняя локальная копия", if (DailyBackup.failed(ctx)) "Сбой обновления · $date" else date) {
-                val sheet = GlassSheet(a).title("Копия от $date")
-                sheet.row(Ic.FOLDER, "Сохранить в файл") {
+            add(tr(R.string.ui_last_local_backup), if (DailyBackup.failed(ctx)) tr(R.string.ui_update_failed, date) else date) {
+                val sheet = GlassSheet(a).title(tr(R.string.ui_backup_from, date))
+                sheet.row(Ic.FOLDER, tr(R.string.ui_save_to_file)) {
                     sheet.dismiss()
-                    work("Не удалось прочитать копию", { DailyBackup.read(ctx) }, ::save)
+                    work(tr(R.string.ui_could_not_read_backup), { DailyBackup.read(ctx) }, ::save)
                 }
-                sheet.row(Ic.LOCK, "Проверить копию") { sheet.dismiss(); unlock(null, true) }
-                sheet.row(Ic.CHECK, "Восстановить") { sheet.dismiss(); unlock(null) }
+                sheet.row(Ic.LOCK, tr(R.string.ui_verify_backup)) { sheet.dismiss(); unlock(null, true) }
+                sheet.row(Ic.CHECK, tr(R.string.ui_restore)) { sheet.dismiss(); unlock(null) }
                 sheet.show()
             }
         }
     }
 
     private fun <T> work(error: String, action: () -> T, done: (T) -> Unit) {
-        if (busy) { toast(a, "Дождитесь завершения операции"); return }
+        if (busy) { toast(a, tr(R.string.ui_wait_for_the_operation_to_finish)); return }
         busy = true
         val dialog = AlertDialog.Builder(a, android.R.style.Theme_Material_Dialog_Alert)
-            .setMessage("Обработка копии…").setCancelable(false).show()
+            .setMessage(tr(R.string.ui_processing_backup)).setCancelable(false).show()
         thread {
             val result = runCatching(action)
             a.runOnUiThread {
@@ -85,7 +85,7 @@ internal class BackupUi(private val a: Activity, private val refresh: () -> Unit
         val sheet = GlassSheet(a).title(title)
         sheet.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         if (repeat) sheet.content.addView(label(a,
-            "Сохраните пароль отдельно. Без него восстановление невозможно. Локальная копия удалится вместе с приложением.",
+            tr(R.string.ui_keep_your_password_separately_you_need_it),
             14f, Palette.cur.dim).apply { maxLines = 6 })
         fun field(caption: String) = EditText(a).apply {
             hint = caption
@@ -100,12 +100,12 @@ internal class BackupUi(private val a: Activity, private val refresh: () -> Unit
             setPadding(a.dp(14), 0, a.dp(14), 0)
             sheet.content.addView(this, lp(MATCH, a.dp(48)).apply { topMargin = a.dp(10) })
         }
-        val first = field("Пароль от 10 символов")
-        val second = if (repeat) field("Повторите пароль") else null
-        sheet.row(Ic.CHECK, "Продолжить") {
-            if (first.length() < 10 || first.text.isBlank()) { first.error = "Минимум 10 символов"; return@row }
+        val first = field(tr(R.string.ui_password_10_characters))
+        val second = if (repeat) field(tr(R.string.ui_repeat_password)) else null
+        sheet.row(Ic.CHECK, tr(R.string.ui_continue)) {
+            if (first.length() < 10 || first.text.isBlank()) { first.error = tr(R.string.ui_at_least_10_characters); return@row }
             if (second != null && !android.text.TextUtils.equals(first.text, second.text)) {
-                second.error = "Пароли не совпадают"
+                second.error = tr(R.string.ui_passwords_do_not_match)
                 return@row
             }
             val chars = CharArray(first.length())
@@ -119,8 +119,8 @@ internal class BackupUi(private val a: Activity, private val refresh: () -> Unit
     }
 
     private fun make(daily: Boolean) {
-        password(if (daily) "Ежедневная копия" else "Создать копию", true) { pass ->
-            work("Не удалось создать копию. Проверьте объём данных и свободное место.", {
+        password(if (daily) tr(R.string.ui_daily_backup) else tr(R.string.ui_create_backup), true) { pass ->
+            work(tr(R.string.ui_backup_failed_check_data_size_and_available), {
                 try {
                     val key = BackupFormat.material(pass)
                     try {
@@ -130,7 +130,7 @@ internal class BackupUi(private val a: Activity, private val refresh: () -> Unit
                     } finally { key.fill(0) }
                 } finally { pass.fill(0.toChar()) }
             }) { bytes ->
-                if (daily) { refresh(); toast(a, "Копия создана. Расписание включено") }
+                if (daily) { refresh(); toast(a, tr(R.string.ui_backup_created_schedule_enabled)) }
                 else save(bytes)
             }
         }
@@ -138,7 +138,7 @@ internal class BackupUi(private val a: Activity, private val refresh: () -> Unit
 
     private fun launch(intent: Intent, code: Int) {
         try { a.startActivityForResult(intent, code) }
-        catch (_: Exception) { export = null; toast(a, "Не удалось открыть выбор файла") }
+        catch (_: Exception) { export = null; toast(a, tr(R.string.ui_could_not_open_file_picker)) }
     }
 
     private fun save(bytes: ByteArray) {
@@ -155,27 +155,27 @@ internal class BackupUi(private val a: Activity, private val refresh: () -> Unit
         val bytes = export
         export = null
         if (result != Activity.RESULT_OK || uri == null) return true
-        if (uri.scheme != "content") { toast(a, "Выберите файл через системный диалог"); return true }
+        if (uri.scheme != "content") { toast(a, tr(R.string.ui_use_the_system_file_picker)); return true }
         if (request != create) unlock(uri, request == verify)
-        else if (bytes == null) toast(a, "Повторите создание копии")
-        else work("Не удалось записать файл", {
+        else if (bytes == null) toast(a, tr(R.string.ui_create_the_backup_again))
+        else work(tr(R.string.ui_could_not_write_file), {
             requireNotNull(ctx.contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
             runCatching {
                 ctx.contentResolver.openInputStream(uri)?.use { BackupFormat.matches(it, bytes) }
             }.getOrNull()
         }) { status ->
             toast(a, when (status) {
-                true -> "Копия сохранена и проверена"
-                false -> "Файл не совпадает с копией. Сохраните заново"
-                null -> "Файл записан. Проверьте копию перед удалением данных"
+                true -> tr(R.string.ui_backup_saved_and_verified)
+                false -> tr(R.string.ui_file_differs_from_backup_save_again)
+                null -> tr(R.string.ui_file_saved_verify_the_backup_before_deleting)
             })
         }
         return true
     }
 
     private fun unlock(uri: Uri?, verifyOnly: Boolean = false) {
-        password("Открыть копию", false) { pass ->
-            work("Проверьте пароль и файл копии. Максимальный размер — 8 МБ.", {
+        password(tr(R.string.ui_open_backup), false) { pass ->
+            work(tr(R.string.ui_check_the_password_and_backup_file_maximum), {
                 try {
                     val bytes = if (uri == null) DailyBackup.read(ctx) else
                         requireNotNull(ctx.contentResolver.openInputStream(uri)).use(BackupFormat::read)
@@ -186,45 +186,36 @@ internal class BackupUi(private val a: Activity, private val refresh: () -> Unit
     }
 
     private fun report(data: BrowserCopy) {
-        val sheet = GlassSheet(a).title("Копия читается")
+        val sheet = GlassSheet(a).title(tr(R.string.ui_backup_readable))
         val groups = data.tabs.map { it.group }.filter { it.isNotBlank() }.distinct().size
-        val message = """
-            Пароль верный. Целостность файла подтверждена.
-
-            Закладки · ${data.bookmarks.size}
-            Вкладки · ${data.tabs.size}
-            Группы · $groups
-            Настройки · ${data.options.size}
-            Скрипты и стили · ${data.scripts.size}
-
-            Данные браузера не изменены.
-        """.trimIndent()
+        val message = tr(R.string.backup_report, data.bookmarks.size, data.tabs.size, groups,
+            data.options.size, data.scripts.size)
         sheet.content.addView(label(a, message, 15f, Palette.cur.text).apply { maxLines = 16 })
-        sheet.row(Ic.CHECK, "Готово") { sheet.dismiss() }
+        sheet.row(Ic.CHECK, tr(R.string.ui_done)) { sheet.dismiss() }
         showForm(sheet)
     }
 
     private fun choose(data: BrowserCopy) {
-        val sheet = GlassSheet(a).title("Что восстановить?")
+        val sheet = GlassSheet(a).title(tr(R.string.ui_what_should_be_restored))
         val counts = listOf(data.bookmarks.size, data.tabs.size, data.options.size, data.scripts.size)
-        val boxes = listOf("Закладки", "Вкладки и группы", "Настройки", "Скрипты и стили").mapIndexed { i, name ->
+        val boxes = listOf(tr(R.string.ui_bookmarks), tr(R.string.ui_tabs_and_groups), tr(R.string.ui_settings), tr(R.string.ui_scripts_and_styles)).mapIndexed { i, name ->
             CheckBox(a).apply {
-                text = a.getString(R.string.backup_count, name, counts[i])
+                text = tr(R.string.backup_count, name, counts[i])
                 setTextColor(Palette.cur.text)
                 isEnabled = counts[i] > 0
                 isChecked = isEnabled && i < 2
                 sheet.content.addView(this, lp(MATCH, a.dp(42)))
             }
         }
-        sheet.content.addView(label(a, "Данные добавятся к существующим. Выбранные настройки заменят текущие. Новые расширения будут выключены.",
+        sheet.content.addView(label(a, tr(R.string.ui_data_will_be_added_to_your_existing),
             14f, Palette.cur.dim).apply { maxLines = 6 })
-        sheet.row(Ic.CHECK, "Восстановить") {
+        sheet.row(Ic.CHECK, tr(R.string.ui_restore)) {
             val selected = BooleanArray(4) { boxes[it].isChecked }
-            if (selected.none { it }) { toast(a, "Выберите данные"); return@row }
+            if (selected.none { it }) { toast(a, tr(R.string.ui_select_data)); return@row }
             sheet.dismiss()
-            work("Восстановление прервано. Проверьте данные перед повтором.", {
+            work(tr(R.string.ui_restore_interrupted_check_your_data_before_retrying), {
                 BrowserBackup.restore(ctx, data, selected)
-            }) { refresh(); toast(a, "Готово. Повторы пропущены") }
+            }) { refresh(); toast(a, tr(R.string.ui_done_duplicates_skipped)) }
         }
         showForm(sheet)
     }

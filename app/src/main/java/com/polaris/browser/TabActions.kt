@@ -8,10 +8,10 @@ internal val groupColors = intArrayOf(0xff78adff.toInt(), 0xffffb664.toInt(), 0x
 
 internal fun MainActivity.closedTabs(overview: GlassSheet) {
     if (!prefs.saveHistory || RecentlyClosed.pages.isEmpty()) {
-        toast(this, "Нет недавно закрытых вкладок")
+        toast(this, tr(R.string.ui_no_recently_closed_tabs))
         return
     }
-    val sheet = GlassSheet(this).title("Недавно закрытые")
+    val sheet = GlassSheet(this).title(tr(R.string.ui_recently_closed))
     val rows = vbox(this)
     RecentlyClosed.pages.toList().forEach { page ->
         val item = vbox(this).apply {
@@ -41,23 +41,23 @@ internal fun MainActivity.closedTabs(overview: GlassSheet) {
 internal fun MainActivity.tabActions(t: Tab, overview: GlassSheet, changed: () -> Unit) {
     val sheet = GlassSheet(this).title(t.displayTitle)
     if (t.incognito) Incog.secure(sheet.window, true)
-    if (!t.incognito) sheet.row(Ic.STAR, if (t.pinned) "Открепить" else "Закрепить") {
+    if (!t.incognito) sheet.row(Ic.STAR, if (t.pinned) tr(R.string.ui_unpin) else tr(R.string.ui_pin)) {
         t.pinned = !t.pinned
         sheet.dismiss()
         changed()
     }
-    sheet.row(Ic.FOLDER, "Группа вкладок", t.group.ifEmpty { "Без группы" }) {
+    sheet.row(Ic.FOLDER, tr(R.string.ui_tab_group), t.group.ifEmpty { tr(R.string.ui_ungrouped) }) {
         sheet.dismiss()
         chooseGroup(t, changed)
     }
     if (canSplit() && cur?.canPairWith(t) == true) {
-        sheet.row(Ic.PIP, "Открыть рядом с текущей") {
+        sheet.row(Ic.PIP, tr(R.string.ui_open_beside_current_tab)) {
             sheet.dismiss()
             overview.dismiss()
             split.start(t)
         }
     }
-    sheet.row(Ic.CLOSE, "Закрыть вкладку") {
+    sheet.row(Ic.CLOSE, tr(R.string.ui_close_tab_459)) {
         sheet.dismiss()
         closeTab(t)
         changed()
@@ -74,11 +74,11 @@ internal fun MainActivity.tabActions(t: Tab, overview: GlassSheet, changed: () -
 
 internal fun MainActivity.chooseGroup(t: Tab, changed: () -> Unit, edit: Boolean = false) {
     val old = t.group
-    val sheet = GlassSheet(this).title(if (edit) "Изменить группу" else "Группа вкладок")
+    val sheet = GlassSheet(this).title(if (edit) tr(R.string.ui_edit_group) else tr(R.string.ui_tab_group))
     if (t.incognito) Incog.secure(sheet.window, true)
     val existing = tabs.filter { it.incognito == t.incognito && it.group.isNotEmpty() }.distinctBy { it.group }
     val field = EditText(this).apply {
-        hint = "Название группы"
+        hint = tr(R.string.ui_group_name)
         if (edit) setText(old)
         setSingleLine()
         setTextColor(p.text)
@@ -96,7 +96,7 @@ internal fun MainActivity.chooseGroup(t: Tab, changed: () -> Unit, edit: Boolean
     groupColors.forEachIndexed { index, value ->
         choices.addView(label(this, "●", 24f, value).apply {
             gravity = Gravity.CENTER
-            contentDescription = listOf("Голубой", "Оранжевый", "Зелёный", "Сиреневый", "Розовый")[index]
+            contentDescription = listOf(tr(R.string.ui_sky_blue), tr(R.string.ui_orange), tr(R.string.ui_green), tr(R.string.ui_lilac), tr(R.string.ui_pink))[index]
             setOnClickListener { color = index; paintChoices() }
         }, lp(0, dp(46), 1f))
     }
@@ -118,17 +118,17 @@ internal fun MainActivity.chooseGroup(t: Tab, changed: () -> Unit, edit: Boolean
             setOnClickListener { onClick() }
         }, lp(MATCH, WRAP))
     }
-    option(if (edit) "Сохранить" else "＋ Создать и переместить", p.accent) {
+    option(if (edit) tr(R.string.ui_save) else tr(R.string.ui_create_and_move), p.accent) {
         val name = field.text.toString().trim()
         val match = existing.firstOrNull { it.group.equals(name, true) }
         when {
-            name.isEmpty() -> field.error = "Введите название"
-            edit && match != null && match.group != old -> field.error = "Название уже занято"
+            name.isEmpty() -> field.error = tr(R.string.ui_enter_a_name)
+            edit && match != null && match.group != old -> field.error = tr(R.string.ui_name_already_taken)
             !edit && match != null -> assign(match.group, match.groupColor)
             else -> assign(name, color)
         }
     }
-    if (t.group.isNotEmpty()) option(if (edit) "Разгруппировать без закрытия" else "Убрать из группы", p.text) { assign("", 0) }
+    if (t.group.isNotEmpty()) option(if (edit) tr(R.string.ui_ungroup_without_closing) else tr(R.string.ui_remove_from_group), p.text) { assign("", 0) }
     if (!edit) existing.forEach { tab -> option("●  " + tab.group, groupColors[tab.groupColor]) { assign(tab.group, tab.groupColor) } }
     sheet.content.addView(ScrollView(this).apply { addView(list) }, lp(MATCH, WRAP))
     sheet.show()

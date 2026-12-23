@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Polaris</string>
+    <string name="app_name" translatable="false">Polaris</string>
 
     <style name="Polaris" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/bg</item>

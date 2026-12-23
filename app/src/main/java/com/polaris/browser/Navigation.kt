@@ -52,9 +52,9 @@ internal fun MainActivity.offerHttp(t: Tab, view: WebView, httpsUrl: String) {
     val host = t.upgrading ?: return
     t.upgrading = null
     val plain = "http://" + httpsUrl.substringAfter("://")
-    confirm("Нет защищённого соединения",
-        "$host не поддерживает HTTPS. Всё, что вы введёте на этом сайте, можно будет перехватить.",
-        "Открыть без защиты", "Назад", danger = true,
+    confirm(tr(R.string.ui_connection_is_not_secure),
+        tr(R.string.ui_does_not_support_https_anything_you_enter, host),
+        tr(R.string.ui_continue_insecurely), tr(R.string.ui_back), danger = true,
         onYes = { httpOk.add(host); t.url = plain; view.loadUrl(plain, privacyHeaders()) },
         onNo = { if (view.canGoBack()) view.goBack() else loadHome(t) })
 }
@@ -79,6 +79,8 @@ internal fun MainActivity.feedHome(t: Tab) {
     val pal = if (t.incognito) Palette.build(true, "graphite", prefs.glass) else p
     val aur = JSONArray().apply { pal.aurora.forEach { put(hex(it)) } }
     val o = JSONObject().put("dark", pal.dark).put("incognito", t.incognito)
+        .put("lang", interfaceLanguage).put("newTab", tr(R.string.ui_new_tab))
+        .put("search", tr(R.string.ui_search)).put("privateInfo", tr(R.string.private_info))
         .put("aurora", aur).put("accent", hex(pal.accent))
         .put("top", (statusTop / density).toInt())
         .put("anim", prefs.homeAnim && Performance.config?.noHome != true && Effects.level != Quality.ECO)

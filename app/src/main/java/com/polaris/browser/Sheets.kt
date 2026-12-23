@@ -52,11 +52,11 @@ fun MainActivity.showMenu(testTab: Tab? = null): GlassSheet? {
     val home = t.isHome
     if (!home) {
         val marked = !t.incognito && db.isBookmarked(t.url)
-        if (t.web?.canGoForward() == true) q(Ic.FORWARD, "Вперёд") { t.web?.goForward() }
-        q(Ic.REFRESH, "Обновить") { t.web?.reload() }
-        if (!t.incognito) q(if (marked) Ic.STAR else Ic.STAR_O, "Закладка", if (marked) 0xFFF5B400.toInt() else p.text) { toggleBookmark() }
-        q(Ic.SHARE, "Отправить") { share(t.url, t.title) }
-        q(Ic.SEARCH, "Найти") { openFind() }
+        if (t.web?.canGoForward() == true) q(Ic.FORWARD, tr(R.string.ui_forward)) { t.web?.goForward() }
+        q(Ic.REFRESH, tr(R.string.ui_update_242)) { t.web?.reload() }
+        if (!t.incognito) q(if (marked) Ic.STAR else Ic.STAR_O, tr(R.string.ui_bookmark), if (marked) 0xFFF5B400.toInt() else p.text) { toggleBookmark() }
+        q(Ic.SHARE, tr(R.string.ui_share_402)) { share(t.url, t.title) }
+        q(Ic.SEARCH, tr(R.string.ui_find)) { openFind() }
         s.content.addView(quick, lp(MATCH, WRAP))
     }
 
@@ -103,33 +103,33 @@ fun MainActivity.showMenu(testTab: Tab? = null): GlassSheet? {
         r.animateIn(list.childCount + 4)
     }
 
-    row(Ic.ADD, "Новая вкладка") { newTab(null, false) }
-    row(Ic.INCOGNITO, "Новая вкладка инкогнито", color = p.incognito) { newTab(null, true) }
+    row(Ic.ADD, tr(R.string.ui_new_tab)) { newTab(null, false) }
+    row(Ic.INCOGNITO, tr(R.string.ui_new_incognito_tab), color = p.incognito) { newTab(null, true) }
     run {
         val active = if (home) 0 else scripts.all().count { it.enabled && UserScripts.matches(it, t.url) }
-        row(Ic.TUNE, "Расширения", if (active > 0) "Работает на странице: $active" else "Юзерскрипты и стили") { showScripts() }
-        if (t.cmds.isNotEmpty()) row(Ic.PLAY, "Команды скриптов", t.cmds.take(3).joinToString(", ")) { showScriptCommands() }
+        row(Ic.TUNE, tr(R.string.ui_extensions), if (active > 0) tr(R.string.ui_active_on_this_page_405, active) else tr(R.string.ui_userscripts_and_styles)) { showScripts() }
+        if (t.cmds.isNotEmpty()) row(Ic.PLAY, tr(R.string.ui_script_commands), t.cmds.take(3).joinToString(", ")) { showScriptCommands() }
     }
-    row(Ic.STAR_O, "Закладки") { showLibrary(0) }
-    row(Ic.HISTORY, "История") { showLibrary(1) }
-    row(Ic.DOWNLOAD, "Загрузки") { showLibrary(2) }
+    row(Ic.STAR_O, tr(R.string.ui_bookmarks)) { showLibrary(0) }
+    row(Ic.HISTORY, tr(R.string.ui_history)) { showLibrary(1) }
+    row(Ic.DOWNLOAD, tr(R.string.ui_downloads)) { showLibrary(2) }
     if (!home) {
-        row(Ic.READER, "Режим чтения", if (t.readerable) "Статья найдена" else null) { openReader() }
+        row(Ic.READER, tr(R.string.ui_reader_mode), if (t.readerable) tr(R.string.ui_article_found) else null) { openReader() }
         if (prefs.astra && !t.incognito && Astra.installed(this))
-            row(Ic.ASTRA, "Спросить Astra", "Перескажет, объяснит или переведёт страницу", color = p.accent) { askAstra() }
-        row(Ic.PLAY, "Видео на странице", "Открыть в плеере Polaris") { findPageVideos() }
-        toggleRow(Ic.DESKTOP, "Версия для ПК", t.desktop) {
+            row(Ic.ASTRA, tr(R.string.ui_ask_astra), tr(R.string.ui_summarize_explain_or_translate_this_page), color = p.accent) { askAstra() }
+        row(Ic.PLAY, tr(R.string.ui_videos_on_page), tr(R.string.ui_open_in_polaris_player)) { findPageVideos() }
+        toggleRow(Ic.DESKTOP, tr(R.string.ui_desktop_site), t.desktop) {
             t.desktop = !t.desktop
             t.web?.let { applySettings(it, t); it.reload() }
         }
     }
-    toggleRow(Ic.MOON, "Тёмные сайты", prefs.forceDark) {
+    toggleRow(Ic.MOON, tr(R.string.ui_dark_websites), prefs.forceDark) {
         prefs.forceDark = !prefs.forceDark
         tabs.forEach { tb -> tb.web?.let { applySettings(it, tb) } }
-        toast(this, if (prefs.forceDark) "Тёмная тема для сайтов включена — полностью применится к новым вкладкам" else "Тёмная тема для сайтов выключена")
+        toast(this, if (prefs.forceDark) tr(R.string.ui_dark_websites_enabled_takes_full_effect_in) else tr(R.string.ui_dark_websites_disabled))
         t.web?.reload()
     }
-    row(Ic.TUNE, "Настройки") { startActivity(Intent(this, SettingsActivity::class.java)) }
+    row(Ic.TUNE, tr(R.string.ui_settings)) { startActivity(Intent(this, SettingsActivity::class.java)) }
 
     origContent.addView(sc, lp(MATCH, WRAP))
     s.adaptive(menu = true) { wide ->
@@ -199,7 +199,7 @@ fun MainActivity.showTabs(testTabs: MutableList<Tab>? = null, selected: Tab? = n
     }
     val tools = hbox(this)
     val search = EditText(this).apply {
-        hint = "Поиск вкладок"
+        hint = tr(R.string.ui_search_tabs)
         setSingleLine()
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         setTextColor(p.text)
@@ -220,7 +220,7 @@ fun MainActivity.showTabs(testTabs: MutableList<Tab>? = null, selected: Tab? = n
     }
     tools.addView(search, lp(0, dp(40), 1f))
     val recent = iconButton(this, Ic.HISTORY, 40, 20) { closedTabs(s) }.apply {
-        contentDescription = "Недавно закрытые"
+        contentDescription = tr(R.string.ui_recently_closed)
     }
     tools.addView(recent)
     var switching = false
@@ -241,8 +241,8 @@ fun MainActivity.showTabs(testTabs: MutableList<Tab>? = null, selected: Tab? = n
             }
         }
     }
-    val bNormal = segBtn("Вкладки", false)
-    val bInc = segBtn("Инкогнито", true)
+    val bNormal = segBtn(tr(R.string.ui_tabs), false)
+    val bInc = segBtn(tr(R.string.ui_incognito), true)
     var wide = false
 
     // Keep only the preceding render, scoped to this dialog. A change to any
@@ -285,7 +285,7 @@ fun MainActivity.showTabs(testTabs: MutableList<Tab>? = null, selected: Tab? = n
                 collapsed.clear()
                 render()
             }
-        }.apply { contentDescription = "Действия с вкладкой" })
+        }.apply { contentDescription = tr(R.string.ui_tab_actions) })
         head.addView(iconButton(this, Ic.CLOSE, 30, 16, p.dim) {
             val c = card
             if (!c.isEnabled) return@iconButton
@@ -305,7 +305,7 @@ fun MainActivity.showTabs(testTabs: MutableList<Tab>? = null, selected: Tab? = n
                         motion.play(grid)
                     }
                 }.start()
-        }.apply { contentDescription = "Закрыть вкладку «${state.title}»" })
+        }.apply { contentDescription = tr(R.string.ui_close_tab, state.title) })
         col.addView(head)
         val thumb = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
@@ -334,7 +334,7 @@ fun MainActivity.showTabs(testTabs: MutableList<Tab>? = null, selected: Tab? = n
             b.isSelected = sel
             b.background = if (sel) glass(this, 16f, p, strong = true) else null
             b.setTextColor(if (sel) (if (inc) p.incognito else p.text) else p.dim)
-            b.text = getString(if (inc) R.string.private_tab_count else R.string.tab_count, tabs.count { it.incognito == inc })
+            b.text = tr(if (inc) R.string.private_tab_count else R.string.tab_count, tabs.count { it.incognito == inc })
         }
         val previous = cards
         cards = mutableMapOf()
@@ -344,7 +344,7 @@ fun MainActivity.showTabs(testTabs: MutableList<Tab>? = null, selected: Tab? = n
         val query = search.text.toString().trim()
         val sections = tabs.sections(showInc, query)
         if (sections.isEmpty()) {
-            grid.addView(label(this, if (query.isNotEmpty()) "Ничего не найдено" else if (showInc) "Нет инкогнито-вкладок.\nИх история не сохраняется." else "Нет вкладок", 15f, p.dim).apply {
+            grid.addView(label(this, if (query.isNotEmpty()) tr(R.string.ui_no_results) else if (showInc) tr(R.string.ui_no_incognito_tabs_ntheir_history_is_not) else tr(R.string.ui_no_tabs), 15f, p.dim).apply {
                 gravity = Gravity.CENTER; maxLines = 3; setPadding(0, dp(60), 0, 0)
             }, lp(MATCH, WRAP))
         }
@@ -360,7 +360,7 @@ fun MainActivity.showTabs(testTabs: MutableList<Tab>? = null, selected: Tab? = n
             val stack = TabStack(this, folded)
             var chevron: ImageView? = null
             if (section.pinned || section.group.isNotEmpty() || sections.size > 1) {
-                val name = if (section.pinned) "Закреплённые" else section.group.ifEmpty { "Без группы" }
+                val name = if (section.pinned) tr(R.string.ui_pinned) else section.group.ifEmpty { tr(R.string.ui_ungrouped) }
                 val header = hbox(this).apply { setPadding(dp(14), 0, dp(14), 0) }
                 if (section.pinned) {
                     header.addView(ImageView(this).apply { setImageDrawable(icon(this@showTabs, Ic.STAR, p.text)) },
@@ -446,15 +446,15 @@ fun MainActivity.showTabs(testTabs: MutableList<Tab>? = null, selected: Tab? = n
         background = ripple(this@showTabs, rounded(this@showTabs, if (primary) p.accent else p.field, 22f), 22f)
         setOnClickListener { on() }
     }
-    bottom.addView(pill("Закрыть все", false) {
+    bottom.addView(pill(tr(R.string.ui_close_all), false) {
         val pinned = !showInc && tabs.any { it.pinned && !it.incognito }
         val close = { s.dismiss(); closeAll(showInc) }
         if (pinned || search.text.isNotBlank()) {
-            confirm("Закрыть вкладки?", "Закроются все незакреплённые вкладки этого режима, включая скрытые поиском.",
-                "Закрыть", "Отмена", onYes = close)
+            confirm(tr(R.string.ui_close_tabs), tr(R.string.ui_all_unpinned_tabs_in_this_mode_will),
+                tr(R.string.ui_close), tr(R.string.ui_cancel), onYes = close)
         } else close()
     }, lp(0, dp(46), 1f).apply { marginEnd = dp(10) })
-    bottom.addView(pill("+  Новая", true) { s.dismiss(); newTab(null, showInc) }, lp(0, dp(46), 1.3f))
+    bottom.addView(pill(tr(R.string.ui_new), true) { s.dismiss(); newTab(null, showInc) }, lp(0, dp(46), 1.3f))
     val rail = vbox(this)
     scroll.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, oright, ob ->
         if (r-l != oright-ol || (wide && b-t != ob-ot)) {
@@ -512,7 +512,7 @@ fun MainActivity.showLibrary(startTab: Int) {
         setPadding(dp(3), dp(3), dp(3), dp(3))
     }
     val search = EditText(this).apply {
-        hint = "Поиск в истории"; setSingleLine()
+        hint = tr(R.string.ui_search_history); setSingleLine()
         setTextColor(p.text); setHintTextColor(p.dim)
         background = rounded(this@showLibrary, p.field, 16f)
         setPadding(dp(14), dp(10), dp(14), dp(10))
@@ -522,7 +522,7 @@ fun MainActivity.showLibrary(startTab: Int) {
     val scroll = ScrollView(this).apply { addView(list) }
     val footer = hbox(this)
     lateinit var render: () -> Unit
-    val names = listOf("Закладки", "История", "Загрузки")
+    val names = listOf(tr(R.string.ui_bookmarks), tr(R.string.ui_history), tr(R.string.ui_downloads))
     val btns = names.mapIndexed { i, n ->
         TextView(this).apply {
             text = n; gravity = Gravity.CENTER
@@ -563,25 +563,25 @@ fun MainActivity.showLibrary(startTab: Int) {
         when (tab) {
             0 -> {
                 val bm = db.bookmarks()
-                if (bm.isEmpty()) list.addView(label(this, "Закладок пока нет", 15f, p.dim).apply { setPadding(dp(10), dp(30), 0, 0) })
+                if (bm.isEmpty()) list.addView(label(this, tr(R.string.ui_no_bookmarks_yet), 15f, p.dim).apply { setPadding(dp(10), dp(30), 0, 0) })
                 bm.forEach { e ->
                     entryRow(Ic.STAR, e.title.ifBlank { e.url }, e.url.removePrefix("https://").removePrefix("www."),
                         { open(e.url) },
                         { renameDialog(e) { render() } },
                         { db.removeBookmark(e.url); render() })
                 }
-                list.addView(label(this, "Первые 12 закладок показываются на стартовой странице. Удерживайте, чтобы переименовать.", 12f, p.dim).apply {
+                list.addView(label(this, tr(R.string.ui_the_first_12_bookmarks_appear_on_the), 12f, p.dim).apply {
                     maxLines = 3; setPadding(dp(10), dp(14), dp(10), 0)
                 })
             }
             1 -> {
                 val items = db.history(search.text.toString())
-                if (items.isEmpty()) list.addView(label(this, "История пуста", 15f, p.dim).apply { setPadding(dp(10), dp(30), 0, 0) })
+                if (items.isEmpty()) list.addView(label(this, tr(R.string.ui_history_is_empty), 15f, p.dim).apply { setPadding(dp(10), dp(30), 0, 0) })
                 var lastDay = ""
                 items.forEach { e ->
                     val day = when {
-                        DateUtils.isToday(e.ts) -> "Сегодня"
-                        DateUtils.isToday(e.ts + DateUtils.DAY_IN_MILLIS) -> "Вчера"
+                        DateUtils.isToday(e.ts) -> tr(R.string.ui_today)
+                        DateUtils.isToday(e.ts + DateUtils.DAY_IN_MILLIS) -> tr(R.string.ui_yesterday)
                         else -> DateUtils.formatDateTime(this, e.ts, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_WEEKDAY)
                     }
                     if (day != lastDay) { header(day); lastDay = day }
@@ -590,11 +590,11 @@ fun MainActivity.showLibrary(startTab: Int) {
                         { open(e.url) }, null, { db.deleteHistory(e.id); render() })
                 }
                 footer.addView(TextView(this).apply {
-                    text = "Очистить историю"; gravity = Gravity.CENTER
+                    text = tr(R.string.ui_clear_history); gravity = Gravity.CENTER
                     setTextColor(0xFFE5484D.toInt()); setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
                     background = ripple(this@showLibrary, rounded(this@showLibrary, p.field, 20f), 20f)
                     setOnClickListener {
-                        confirm("Очистить историю?", "Вся история посещений будет удалена.", "Очистить", "Отмена", danger = true,
+                        confirm(tr(R.string.ui_clear_history_435), tr(R.string.ui_all_browsing_history_will_be_deleted), tr(R.string.ui_clear_437), tr(R.string.ui_cancel), danger = true,
                             onYes = { db.clearHistory(); render() })
                     }
                 }, lp(MATCH, dp(44), 1f))
@@ -602,10 +602,10 @@ fun MainActivity.showLibrary(startTab: Int) {
             2 -> {
                 val dm = getSystemService(DownloadManager::class.java)
                 val dls = db.downloads()
-                if (dls.isEmpty()) list.addView(label(this, "Загрузок пока нет", 15f, p.dim).apply { setPadding(dp(10), dp(30), 0, 0) })
+                if (dls.isEmpty()) list.addView(label(this, tr(R.string.ui_no_downloads_yet), 15f, p.dim).apply { setPadding(dp(10), dp(30), 0, 0) })
                 var live = false
                 dls.forEach { d ->
-                    var status = "Неизвестно"
+                    var status = tr(R.string.ui_unknown)
                     var local: Uri? = null
                     var mime = d.mime
                     var retry: (() -> Unit)? = null
@@ -614,7 +614,7 @@ fun MainActivity.showLibrary(startTab: Int) {
                         // our own downloader
                         val checking = Downloader.checking(d.id)
                         if (checking) {
-                            status = "Проверяем файл…"
+                            status = tr(R.string.ui_checking_file)
                             live = true
                         } else if (job != null) {
                             status = Downloader.status(this, job)
@@ -622,8 +622,8 @@ fun MainActivity.showLibrary(startTab: Int) {
                             if (job.state != Downloader.DONE && job.state != Downloader.FAILED) live = true
                             mime = job.mime
                         } else when (d.state) {
-                            Downloader.DONE -> { status = "Готово · ${Downloader.fmt(this, d.total)}"; local = d.uri.toUri() }
-                            else -> status = "Прервана · нажмите, чтобы повторить"
+                            Downloader.DONE -> { status = tr(R.string.ui_done_441, Downloader.fmt(this, d.total)); local = d.uri.toUri() }
+                            else -> status = tr(R.string.ui_interrupted_tap_to_retry)
                         }
                         if (!checking && local == null && (job == null || job.state == Downloader.FAILED)) retry = {
                             db.deleteDownload(d.id); Downloader.jobs.remove(d.id)
@@ -638,8 +638,8 @@ fun MainActivity.showLibrary(startTab: Int) {
                                 val total = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
                                 val fmt = { b: Long -> Downloader.fmt(this, b) }
                                 status = when (st) {
-                                    DownloadManager.STATUS_SUCCESSFUL -> { local = dm.getUriForDownloadedFile(d.sysId); "Готово · ${fmt(total)}" }
-                                    DownloadManager.STATUS_RUNNING -> { live = true; if (total > 0) "Загрузка ${done * 100 / total}% · ${fmt(done)} из ${fmt(total)}" else "Загрузка · ${fmt(done)}" }
+                                    DownloadManager.STATUS_SUCCESSFUL -> { local = dm.getUriForDownloadedFile(d.sysId); tr(R.string.ui_done_443, fmt(total)) }
+                                    DownloadManager.STATUS_RUNNING -> { live = true; if (total > 0) tr(R.string.ui_downloading_of, done * 100 / total, fmt(done), fmt(total)) else tr(R.string.ui_downloading, fmt(done)) }
                                     DownloadManager.STATUS_PENDING, DownloadManager.STATUS_PAUSED, DownloadManager.STATUS_FAILED -> {
                                         // stuck in the system queue: offer to fetch it with our own downloader
                                         retry = {
@@ -648,12 +648,12 @@ fun MainActivity.showLibrary(startTab: Int) {
                                             Downloader.start(this, db, d.url, d.name, d.mime, mapOf("User-Agent" to mobileUa))
                                             render()
                                         }
-                                        "Зависла в системе · нажмите, чтобы скачать заново"
+                                        tr(R.string.ui_system_download_stalled_tap_to_download_again)
                                     }
                                     else -> status
                                 }
                                 if (mime.isEmpty()) mime = dm.getMimeTypeForDownloadedFile(d.sysId) ?: ""
-                            } else status = "Файл удалён"
+                            } else status = tr(R.string.ui_file_deleted)
                         }
                     } catch (_: Exception) {}
                     val isVideo = mime.startsWith("video/") || MainActivity.VIDEO_EXT.matches(d.name)
@@ -665,7 +665,7 @@ fun MainActivity.showLibrary(startTab: Int) {
                         else try {
                             startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(u, mime.ifEmpty { "*/*" })
                                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-                        } catch (_: Exception) { toast(this, "Нет приложения для этого файла") }
+                        } catch (_: Exception) { toast(this, tr(R.string.ui_no_app_can_open_this_file)) }
                     }, null, {
                         if (d.sysId == 0L) {
                             if (job != null && job.state != Downloader.DONE) Downloader.cancel(d.id) else Downloader.jobs.remove(d.id)
@@ -676,7 +676,7 @@ fun MainActivity.showLibrary(startTab: Int) {
                 // live progress while anything is downloading
                 if (live) list.postDelayed({ if (s.isShowing && tab == 2) render() }, 700)
                 footer.addView(TextView(this).apply {
-                    text = "Открыть папку «Загрузки»"; gravity = Gravity.CENTER
+                    text = tr(R.string.ui_open_downloads_folder); gravity = Gravity.CENTER
                     setTextColor(p.text); setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
                     background = ripple(this@showLibrary, rounded(this@showLibrary, p.field, 20f), 20f)
                     setOnClickListener {
@@ -701,7 +701,7 @@ fun MainActivity.showLibrary(startTab: Int) {
 
 private fun MainActivity.renameDialog(e: Entry, done: () -> Unit) {
     val p = Palette.cur
-    val s = GlassSheet(this).title("Переименовать")
+    val s = GlassSheet(this).title(tr(R.string.ui_rename))
     val f = EditText(this).apply {
         setText(e.title); setSingleLine(); setTextColor(p.text)
         background = rounded(this@renameDialog, p.field, 14f)
@@ -709,7 +709,7 @@ private fun MainActivity.renameDialog(e: Entry, done: () -> Unit) {
         selectAll()
     }
     s.content.addView(f, lp(MATCH, WRAP).apply { bottomMargin = dp(10) })
-    s.row(Ic.STAR, "Сохранить", color = p.accent) { db.renameBookmark(e.id, f.text.toString()); s.dismiss(); done() }
+    s.row(Ic.STAR, tr(R.string.ui_save), color = p.accent) { db.renameBookmark(e.id, f.text.toString()); s.dismiss(); done() }
     s.showScrollable()
 }
 
@@ -728,12 +728,12 @@ fun MainActivity.findPageVideos() {
         val urls = List(arr.length()) { arr.getString(it) }
         val cookie = { u: String -> Incog.cookie(t.incognito, u) }
         when (urls.size) {
-            0 -> toast(this, "Прямых видео на странице не найдено (потоковые плееры вроде YouTube открывайте на весь экран — там есть скорость и картинка в картинке)")
+            0 -> toast(this, tr(R.string.ui_no_direct_video_links_found_for_streaming))
             1 -> PlayerActivity.open(this, urls[0], t.url, t.title, cookie(urls[0]), w.settings.userAgentString, t.incognito)
             else -> {
-                val s = GlassSheet(this).title("Видео на странице")
+                val s = GlassSheet(this).title(tr(R.string.ui_videos_on_page))
                 urls.take(12).forEachIndexed { i, u ->
-                    s.row(Ic.PLAY, "Видео ${i + 1}", u) { s.dismiss(); PlayerActivity.open(this, u, t.url, t.title, cookie(u), w.settings.userAgentString, t.incognito) }
+                    s.row(Ic.PLAY, tr(R.string.ui_video, i + 1), u) { s.dismiss(); PlayerActivity.open(this, u, t.url, t.title, cookie(u), w.settings.userAgentString, t.incognito) }
                 }
                 s.showScrollable()
             }

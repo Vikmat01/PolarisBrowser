@@ -26,15 +26,15 @@ internal fun MainActivity.showWelcome(kind: Welcome): GlassSheet {
     sheet.welcomeBackdrop(WelcomeSky(this))
     val body = vbox(this)
     sheet.content.addView(ScrollView(this).apply { addView(body) }, lp(MATCH, WRAP))
-    body.addView(label(this, if (first) "Добро пожаловать в Polaris" else "Что нового в Polaris ${Updater.current(this)}", 21f, p.text, true).apply {
+    body.addView(label(this, if (first) tr(R.string.ui_welcome_to_polaris) else tr(R.string.ui_what_s_new_in_polaris, Updater.current(this)), 21f, p.text, true).apply {
         setPadding(dp(10), dp(6), dp(8), dp(14))
     })
     val items = if (first) listOf(
-        Ic.SHIELD to "Блокировка рекламы", Ic.PIP to "Видео поверх окон", Ic.TUNE to "Скрипты и стили"
+        Ic.SHIELD to tr(R.string.ui_ad_blocking), Ic.PIP to tr(R.string.ui_floating_video), Ic.TUNE to tr(R.string.ui_scripts_and_styles)
     ) else listOf(
-        Ic.FOLDER to "Группы, закрепление и поиск вкладок",
-        Ic.PIP to "Две страницы рядом при повороте экрана",
-        Ic.HISTORY to "Возврат недавно закрытых вкладок"
+        Ic.FOLDER to tr(R.string.ui_group_pin_and_search_tabs),
+        Ic.PIP to tr(R.string.ui_rotate_to_view_two_pages_side_by),
+        Ic.HISTORY to tr(R.string.ui_reopen_recently_closed_tabs)
     )
     items.forEachIndexed { index, (path, text) ->
         val row = hbox(this).apply {
@@ -63,11 +63,11 @@ internal fun MainActivity.showWelcome(kind: Welcome): GlassSheet {
         actions.addView(b, lp(0, dp(46), 1f).apply { if (!primary) marginEnd = dp(10) })
     }
     if (first) {
-        button("Начать сразу", false) {}
-        button("Настроить", true) { startActivity(Intent(this, SettingsActivity::class.java)) }
+        button(tr(R.string.ui_get_started), false) {}
+        button(tr(R.string.ui_customize), true) { startActivity(Intent(this, SettingsActivity::class.java)) }
     } else {
-        button("Все изменения", false) { newTab("https://github.com/Vikmat01/PolarisBrowser/releases/tag/v${Updater.current(this)}", false) }
-        button("Продолжить", true) {}
+        button(tr(R.string.ui_all_changes), false) { newTab("https://github.com/Vikmat01/PolarisBrowser/releases/tag/v${Updater.current(this)}", false) }
+        button(tr(R.string.ui_continue), true) {}
     }
     body.addView(actions, lp(MATCH, WRAP).apply { topMargin = dp(24) })
     sheet.adaptive(menu = true) {}

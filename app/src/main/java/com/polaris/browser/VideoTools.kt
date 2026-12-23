@@ -78,7 +78,7 @@ internal class VideoTools(
                 contentDescription = description
                 pressable(0.96f)
             }
-        addView(button(EXIT, "Закрыть видео", close).apply {
+        addView(button(EXIT, tr(R.string.ui_close_video), close).apply {
             background = VideoGlass(act.density, act.dp(15).toFloat())
         })
         addView(View(act), lp(0, 1, 1f))
@@ -94,9 +94,9 @@ internal class VideoTools(
             setOnClickListener { speed() }
         }, lp(WRAP, act.dp(44)))
         tools.addView(View(act).apply { setBackgroundColor(0x55FFFFFF) }, lp(act.dp(1), act.dp(17)))
-        resize?.let { tools.addView(button(RESIZE, "Масштаб видео", it)) }
-        tools.addView(button(ROTATE, "Повернуть экран", rotate))
-        tools.addView(button(PIP, "Картинка в картинке", pip))
+        resize?.let { tools.addView(button(RESIZE, tr(R.string.ui_video_size), it)) }
+        tools.addView(button(ROTATE, tr(R.string.ui_rotate_screen), rotate))
+        tools.addView(button(PIP, tr(R.string.ui_picture_in_picture), pip))
         addView(tools)
     }
 
