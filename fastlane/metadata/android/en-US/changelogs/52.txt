@@ -1,0 +1,1 @@
+Group tabs by color, pin them and search by title. Open two pages side by side in landscape.

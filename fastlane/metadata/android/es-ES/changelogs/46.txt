@@ -1,0 +1,1 @@
+Las pestañas normales recuerdan la posición de lectura y el modo de escritorio. Las páginas inactivas pueden liberarse de la memoria.

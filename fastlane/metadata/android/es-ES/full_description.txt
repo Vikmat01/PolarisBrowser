@@ -1,0 +1,18 @@
+Compara dos rutas o lee un artículo junto a su traducción. Gira el teléfono y abre una segunda pestaña al lado de la primera. Reúne las páginas en un grupo de color para volver a ellas más tarde.
+
+Con Polaris Browser puedes fijar pestañas, buscarlas por título y volver a abrir las que acabas de cerrar. La barra de direcciones está en la parte inferior y se reduce al desplazarte por la página.
+
+Protección de sitios
+• Toca el icono junto a la dirección para ver cuántas solicitudes de anuncios y rastreadores ha bloqueado Polaris.
+• Añade tus propias listas de filtros o desactiva el bloqueo para un sitio concreto.
+
+Lectura y vídeo
+• Abre un artículo en modo de lectura y ajusta el tamaño del texto.
+• Sigue viendo un vídeo en una ventana flotante mientras usas otras aplicaciones.
+
+Personaliza Polaris
+• Elige el color de acento y ajusta la transparencia de los paneles Liquid Glass.
+• Cambia el aspecto y el comportamiento de los sitios con estilos y scripts de usuario.
+• Guarda tus marcadores, pestañas y ajustes en una copia de seguridad cifrada. Necesitarás la contraseña para restaurarla.
+
+Polaris utiliza el componente WebView del sistema Android. La interfaz está disponible en español, inglés y ruso.
