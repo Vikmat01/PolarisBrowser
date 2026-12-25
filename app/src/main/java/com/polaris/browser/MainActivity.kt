@@ -154,6 +154,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        (application as PolarisApp).choice = intent.getStringExtra("lang") ?: "en"
         requestMaxRefresh(window)
         prefs = Prefs(this)
         Effects.configure(this, prefs.effects)
@@ -173,8 +174,60 @@ class MainActivity : Activity() {
         handleIntent(intent, fresh = true)
         if (tabs.isEmpty()) newTab(null, false)
         main.postDelayed({
-            if (!isFinishing && !isDestroyed && welcomeSheet == null) Updater.autoCheck(this)
-        }, 2500)
+            val key = intent.getStringExtra("screen")
+            fun l(en:String, ru:String, es:String) = when(interfaceLanguage) { "ru" -> ru; "es" -> es; else -> en }
+            val names = listOf(l("The Alps","Альпы","Los Alpes"),l("Lake Como","Озеро Комо","Lago de Como"),l("Verona","Верона","Verona"),l("Milan","Милан","Milán"))
+            fun page(t:Tab,i:Int) {
+                val url="https://atlas.test/$i"
+                val color=listOf("#45749e","#168682","#b86146","#854d91")[i]
+                val html="""<meta name="viewport" content="width=device-width"><title>${names[i]}</title><style>body{background:linear-gradient(155deg,$color,#091322);color:white;margin:0;padding:7vw;font:15px sans-serif;height:110vh}h1{font-size:10vw;margin:14vw 0 2vw}b{letter-spacing:5px}svg{width:100%;margin-top:5vw}</style><b>ATLAS　 /　 0${i+1}</b><h1>${names[i]}</h1>${l("Northern Italy","Север Италии","Norte de Italia")}<svg viewBox="0 0 400 240"><circle cx="280" cy="90" r="52" fill="#ffdeb4"/><path fill="#bedadb" d="M0 180L110 40L210 156L260 100L400 190V240H0"/><path fill="#467484" d="M0 155L80 110L200 200L340 80L400 140V240H0"/><path fill="#132f4a" d="M0 160L160 214L400 140V240H0"/></svg>"""
+                t.web?.loadDataWithBaseURL(url,html,"text/html","UTF-8",url)
+            }
+            when(key) {
+                "appearance","backups" -> startActivity(Intent(this,SettingsActivity::class.java).putExtra("screen",key))
+                "welcome" -> showWelcome(Welcome.FIRST)
+                "tabs" -> {
+                    val demo=names.mapIndexed { i,name -> Tab(100L+i,false,"https://atlas.test/$i").apply {
+                        title=name
+                        group=if(i<2) l("Nature","Природа","Naturaleza") else l("Cities","Города","Ciudades")
+                        groupColor=if(i<2) 2 else 4
+                        thumb=android.graphics.Bitmap.createBitmap(360,580,android.graphics.Bitmap.Config.ARGB_8888).also { b ->
+                            val c=android.graphics.Canvas(b)
+                            c.drawColor(android.graphics.Color.parseColor(listOf("#45749e","#168682","#b86146","#854d91")[i]))
+                            val p=android.graphics.Paint(1).apply {color=0xffffdeb4.toInt()}
+                            c.drawCircle(240f,170f,50f,p)
+                            for(k in 0..2) {
+                                p.color=listOf(0xffbedadb.toInt(),0xff467484.toInt(),0xff132f4a.toInt())[k]
+                                c.drawPath(android.graphics.Path().apply { moveTo(0f,260f+50*k);lineTo(100f+95*k,130f+65*k);lineTo(360f,320f+30*k);lineTo(360f,580f);lineTo(0f,580f);close() },p)
+                            }
+                        }
+                    }}.toMutableList()
+                    showTabs(demo,demo.first())
+                }
+                "shield" -> {
+                    val t=cur!!
+                    page(t,0)
+                    main.postDelayed({
+                        val demo=Tab(88,false,"https://atlas.test")
+                        listOf(8,3,1).forEachIndexed { i,n -> repeat(n) { demo.hits.record(Hit.entries[i]) } }
+                        showProtection(demo)
+                    },1700)
+                }
+                "scripts" -> {
+                    listOf(l("Reading mode","Для чтения","Modo de lectura"),l("Night palette","Ночная палитра","Paleta nocturna"),l("Larger headings","Крупные заголовки","Títulos grandes")).forEachIndexed { i,name ->
+                        val tag=if(i==0) "UserScript" else "UserStyle"
+                        scripts.parse("// ==$tag==\n// @name $name\n// @match https://atlas.test/*\n// @version 1.0\n// ==/$tag==\n")?.let { scripts.save(it) }
+                    }
+                    showScripts()
+                }
+                "split" -> {
+                    val left=cur!!
+                    val right=newTab(null,false,background=true)
+                    split.start(right)
+                    main.postDelayed({page(left,0);page(right,1)},600)
+                }
+            }
+        }, 2900)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -186,6 +239,7 @@ class MainActivity : Activity() {
     }
 
     private fun maybeWelcome() {
+        if(intent.hasExtra("screen")) return
         if (isFinishing || isDestroyed || welcomeSheet != null) return
         val sp = prefs.sp
         val kind = welcomeFor(sp.getInt("welcomeEdition", 0), sp.getBoolean("welcomeExisting", false),
