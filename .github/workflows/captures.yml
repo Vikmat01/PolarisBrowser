@@ -6,6 +6,10 @@ permissions:
   contents: read
 jobs:
   capture:
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: [en, ru, es]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -23,34 +27,36 @@ jobs:
           export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$PATH"
           sdkmanager "platform-tools" "platforms;android-36" "build-tools;35.0.0" "emulator" "system-images;android-35;google_apis;x86_64" >/dev/null
           echo no | avdmanager create avd -n polaris -k 'system-images;android-35;google_apis;x86_64' -d pixel_6
-          emulator -avd polaris -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader -cores 2 >/tmp/emulog 2>&1 &
+          emulator -avd polaris -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader -cores 2 -memory 3072 >/tmp/emulog 2>&1 &
           bash gradlew assembleDebug --no-daemon --max-workers=2
           timeout 90 adb wait-for-device || (tail /tmp/emulog; exit 1)
           for i in {1..60}; do if adb shell getprop sys.boot_completed | grep -q 1; then break; fi; sleep 2; done
           adb shell input keyevent 82
           adb shell settings put system screen_off_timeout 600000
-          adb shell wm size 1080x2340
-          adb shell wm density 420
+          adb shell wm size 1000x2000
+          adb shell wm density 380
           adb shell settings put global sysui_demo_allowed 1
           adb shell am broadcast -a com.android.systemui.demo -e command enter
           adb shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 0941
           adb install app/build/outputs/apk/debug/app-debug.apk
           mkdir shots
           adb shell settings put system accelerometer_rotation 0
-          for lang in en ru es; do
+          for lang in ${{ matrix.lang }}; do
             mkdir shots/$lang
             adb shell settings put system user_rotation 0
             for screen in home tabs shield scripts appearance backups welcome split video; do
               if [ "$screen" = split ]; then adb shell settings put system user_rotation 1; sleep 3; fi
-              adb shell pm clear com.polaris.browser
-              adb shell am start -S -W -n com.polaris.browser/.MainActivity --es screen "$screen" --es lang "$lang"
-              sleep 8
-              adb exec-out screencap -p > shots/$lang/$screen.png
+              timeout 12 adb shell pm clear com.polaris.browser || timeout 30 adb wait-for-device
+              timeout 15 adb shell am start -S -n com.polaris.browser/.MainActivity --es screen "$screen" --es lang "$lang"
+              sleep 9
+              echo "$screen"
+              timeout 15 adb shell screencap -p /sdcard/shot.png && timeout 15 adb pull /sdcard/shot.png shots/$lang/$screen.png || echo "Capture failed"
             done
           done
           adb logcat -d -s AndroidRuntime:E | tail -40
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: screens
+          name: screens-${{ matrix.lang }}
           path: shots
           retention-days: 1
