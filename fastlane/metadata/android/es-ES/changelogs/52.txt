@@ -1,0 +1,1 @@
+Agrupa pestañas por colores, fíjalas y búscalas por título. En horizontal puedes ver dos páginas a la vez.

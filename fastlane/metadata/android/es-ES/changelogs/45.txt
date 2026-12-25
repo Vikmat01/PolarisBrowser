@@ -1,0 +1,1 @@
+Se ha añadido una pantalla de bienvenida y se han mejorado el aislamiento de las sesiones de incógnito y la gestión de permisos de los sitios.
