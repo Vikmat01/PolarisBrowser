@@ -10,6 +10,7 @@ jobs:
       fail-fast: false
       matrix:
         lang: [en, ru, es]
+        group: [pages, tools]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -33,8 +34,8 @@ jobs:
           for i in {1..60}; do if adb shell getprop sys.boot_completed | grep -q 1; then break; fi; sleep 2; done
           adb shell input keyevent 82
           adb shell settings put system screen_off_timeout 600000
-          adb shell wm size 1000x2000
-          adb shell wm density 380
+          adb shell wm size 900x1800
+          adb shell wm density 340
           adb shell settings put global sysui_demo_allowed 1
           adb shell am broadcast -a com.android.systemui.demo -e command enter
           adb shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 0941
@@ -44,19 +45,22 @@ jobs:
           for lang in ${{ matrix.lang }}; do
             mkdir shots/$lang
             adb shell settings put system user_rotation 0
-            for screen in home tabs shield scripts appearance backups welcome split video; do
+            group=${{ matrix.group }}
+            screens="home tabs shield scripts"
+            if [ "$group" = tools ]; then screens="appearance backups split video"; fi
+            for screen in $screens; do
               if [ "$screen" = split ]; then adb shell settings put system user_rotation 1; sleep 3; fi
               timeout 12 adb shell pm clear com.polaris.browser || timeout 30 adb wait-for-device
-              timeout 15 adb shell am start -S -n com.polaris.browser/.MainActivity --es screen "$screen" --es lang "$lang"
-              sleep 9
+              timeout 40 adb shell am start -W -S -n com.polaris.browser/.MainActivity --es screen "$screen" --es lang "$lang"
+              sleep 16
               echo "$screen"
-              timeout 15 adb shell screencap -p /sdcard/shot.png && timeout 15 adb pull /sdcard/shot.png shots/$lang/$screen.png || echo "Capture failed"
+              timeout 35 adb shell screencap -p /sdcard/shot.png && timeout 15 adb pull /sdcard/shot.png shots/$lang/$screen.png || echo "Capture failed"
             done
           done
           adb logcat -d -s AndroidRuntime:E | tail -40
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screens-${{ matrix.lang }}
+          name: ${{ matrix.group }}-${{ matrix.lang }}
           path: shots
           retention-days: 1

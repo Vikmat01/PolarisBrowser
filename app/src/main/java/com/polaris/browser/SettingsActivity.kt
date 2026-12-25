@@ -471,7 +471,7 @@ class SettingsActivity : Activity() {
         val key = intent.getStringExtra("screen")
         if (title == tr(if (key == "appearance") R.string.ui_appearance else R.string.ui_backups)) {
             val pos = list.childCount
-            list.postDelayed({ (list.parent as ScrollView).scrollTo(0, list.getChildAt(pos).top - list.paddingTop) }, 450)
+            list.postDelayed({ (list.parent as ScrollView).scrollTo(0, list.getChildAt(pos).top) }, 450)
         }
         list.addView(label(this, title.uppercase(), 12.5f, p.dim, true).apply { letterSpacing = 0.06f; setPadding(dp(16), dp(22), 0, dp(8)) })
         val box = vbox(this).apply {

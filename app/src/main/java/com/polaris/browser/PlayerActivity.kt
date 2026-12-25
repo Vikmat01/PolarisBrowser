@@ -123,7 +123,7 @@ class PlayerActivity : Activity() {
         }
         setContentView(frame)
         startPlayer(intent)
-        pv.postDelayed({pv.showController(); top.reveal()},3650)
+        pv.postDelayed({pv.showController(); top.reveal()},12500)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -132,7 +132,7 @@ class PlayerActivity : Activity() {
         savePos()
         player?.release(); player = null
         startPlayer(intent)
-        pv.postDelayed({pv.showController(); top.reveal()},3650)
+        pv.postDelayed({pv.showController(); top.reveal()},12500)
     }
 
     private fun startPlayer(i: Intent) {

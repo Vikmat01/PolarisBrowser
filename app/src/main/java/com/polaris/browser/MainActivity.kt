@@ -157,6 +157,7 @@ class MainActivity : Activity() {
         (application as PolarisApp).choice = intent.getStringExtra("lang") ?: "en"
         requestMaxRefresh(window)
         prefs = Prefs(this)
+        prefs.homeAnim = false
         Effects.configure(this, prefs.effects)
         if (!prefs.sp.contains("welcomeExisting")) {
             prefs.sp.edit { putBoolean("welcomeExisting", prefs.sp.contains("session")) }
