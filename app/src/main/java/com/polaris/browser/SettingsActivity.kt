@@ -38,7 +38,8 @@ class SettingsActivity : Activity() {
             val compat = WindowInsetsCompat.toWindowInsetsCompat(ins, view)
             val st = compat.getInsets(WindowInsetsCompat.Type.statusBars()).top
             val nb = compat.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
-            list.setPadding(dp(14), st + dp(8), dp(14), nb + dp(40))
+            scroll.setPadding(0,st,0,nb)
+            list.setPadding(dp(14), dp(8), dp(14), dp(40))
             ins
         }
         setContentView(root)
