@@ -186,6 +186,7 @@ class MainActivity : Activity() {
             when(key) {
                 "appearance","backups" -> startActivity(Intent(this,SettingsActivity::class.java).putExtra("screen",key))
                 "welcome" -> showWelcome(Welcome.FIRST)
+                "video" -> PlayerActivity.open(this,"asset:///orbit.mp4",null,"Orbit",null,null)
                 "tabs" -> {
                     val demo=names.mapIndexed { i,name -> Tab(100L+i,false,"https://atlas.test/$i").apply {
                         title=name
@@ -216,7 +217,7 @@ class MainActivity : Activity() {
                 "scripts" -> {
                     listOf(l("Reading mode","Для чтения","Modo de lectura"),l("Night palette","Ночная палитра","Paleta nocturna"),l("Larger headings","Крупные заголовки","Títulos grandes")).forEachIndexed { i,name ->
                         val tag=if(i==0) "UserScript" else "UserStyle"
-                        scripts.parse("// ==$tag==\n// @name $name\n// @match https://atlas.test/*\n// @version 1.0\n// ==/$tag==\n")?.let { scripts.save(it) }
+                        UserScripts.parse("// ==$tag==\n// @name $name\n// @match https://atlas.test/*\n// @version 1.0\n// ==/$tag==\n")?.let { scripts.save(it) }
                     }
                     showScripts()
                 }

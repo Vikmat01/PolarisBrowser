@@ -40,7 +40,7 @@ jobs:
           for lang in en ru es; do
             mkdir shots/$lang
             adb shell settings put system user_rotation 0
-            for screen in home tabs shield scripts appearance backups welcome split; do
+            for screen in home tabs shield scripts appearance backups welcome split video; do
               if [ "$screen" = split ]; then adb shell settings put system user_rotation 1; sleep 3; fi
               adb shell pm clear com.polaris.browser
               adb shell am start -S -W -n com.polaris.browser/.MainActivity --es screen "$screen" --es lang "$lang"
