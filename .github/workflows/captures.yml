@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lang: [en, ru, es]
+        lang: [en]
         group: [tools]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -48,13 +48,15 @@ jobs:
             adb shell settings put system user_rotation 0
             group=${{ matrix.group }}
             screens="home tabs shield scripts"
-            if [ "$group" = tools ]; then screens="appearance backups split video"; fi
+            if [ "$group" = tools ]; then screens="video"; fi
             for screen in $screens; do
-              if [ "$screen" = split ]; then adb shell settings put system user_rotation 1; sleep 10; fi
+              if [ "$screen" = video ]; then adb shell settings put system user_rotation 1; sleep 10; fi
               timeout 12 adb shell pm clear com.polaris.browser || timeout 30 adb wait-for-device
               timeout 40 adb shell am start -W -S -n com.polaris.browser/.MainActivity --es screen "$screen" --es lang "$lang"
               sleep 14
-              if [ "$screen" = video ]; then adb shell input tap 1325 380; fi
+              adb shell input tap 900 440
+              sleep 3
+              adb shell screencap -p /sdcard/frame.png && adb pull /sdcard/frame.png shots/$lang/frame.png
               sleep 4
               echo "$screen"
               timeout 35 adb shell screencap -p /sdcard/shot.png && timeout 15 adb pull /sdcard/shot.png shots/$lang/$screen.png || echo "Capture failed"
