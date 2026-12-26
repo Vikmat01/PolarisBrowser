@@ -177,7 +177,7 @@ internal object Performance {
         }
     }
 
-    fun available(a: Activity) = UpdateVersion.parse(Updater.current(a))?.preview != null
+    fun available(a: Activity) = UpdateVersion.parse(AppInfo.current(a))?.preview != null
     val config get() = running?.config
     fun start(a: Activity, auto: Boolean, options: Experiment, compare: Boolean = false, suite: Boolean = false) {
         if (running != null || !available(a)) return
@@ -186,7 +186,7 @@ internal object Performance {
         val file = partial(a)
         storage.execute { file.delete() }
         finished = null
-        running = Recording(Updater.current(a), Quality.choices.firstOrNull { it.first == mode }?.first ?: "auto", auto, plan)
+        running = Recording(AppInfo.current(a), Quality.choices.firstOrNull { it.first == mode }?.first ?: "auto", auto, plan)
         if (suite) {
             val r = requireNotNull(running)
             r.monitor = SuiteMonitor(a.getSystemService(android.os.PowerManager::class.java), r.start)

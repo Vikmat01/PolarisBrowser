@@ -1,5 +1,4 @@
 <resources>
-    <string name="download_percent">"Загрузка %1$d%%"</string>
     <string name="tab_count">"Вкладки · %1$d"</string>
     <string name="private_tab_count">"Инкогнито · %1$d"</string>
     <string name="brighter">"Увеличить яркость"</string>
@@ -493,21 +492,6 @@
     <string name="ui_lavender">"Лаванда"</string>
     <string name="ui_amber">"Янтарь"</string>
     <string name="ui_blush">"Пудра"</string>
-    <string name="ui_checking_for_updates">"Проверяю обновления…"</string>
-    <string name="ui_could_not_reach_github">"Не удалось связаться с GitHub"</string>
-    <string name="ui_no_updates_for_this_channel">"Нет новых обновлений для выбранного канала"</string>
-    <string name="ui_test_version">"Тестовая версия %1$s"</string>
-    <string name="ui_version_available">"Доступна версия %1$s"</string>
-    <string name="ui_installed_491">"Сейчас установлена %1$s"</string>
-    <string name="ui_later">"Позже"</string>
-    <string name="ui_allow_polaris_to_install_apps_then_tap">"Разрешите Polaris устанавливать приложения и нажмите «Обновить» ещё раз"</string>
-    <string name="ui_downloading_494">"Загрузка…"</string>
-    <string name="ui_retry">"Повторить"</string>
-    <string name="ui_could_not_download_or_verify_update">"Не удалось скачать или проверить обновление"</string>
-    <string name="ui_installing">"Установка…"</string>
-    <string name="ui_installation_failed">"Установка не удалась: "</string>
-    <string name="ui_error">"ошибка"</string>
-    <string name="ui_installation_failed_500">"Установка не удалась: %1$s"</string>
     <string name="ui_untitled">"Без названия"</string>
     <string name="ui_close_video">"Закрыть видео"</string>
     <string name="ui_video_size">"Масштаб видео"</string>

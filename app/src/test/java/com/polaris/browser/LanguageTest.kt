@@ -14,8 +14,8 @@ class LanguageTest {
         assertEquals("en", resolveLanguage("auto", "ja"))
     }
 
-    private fun catalog(suffix: String): Map<String, List<String>> {
-        val file = File("src/main/res/values$suffix/strings.xml")
+    private fun catalog(source: String, suffix: String): Map<String, List<String>> {
+        val file = File("src/$source/res/values$suffix/strings.xml")
         val nodes = DocumentBuilderFactory.newInstance().newDocumentBuilder()
             .parse(file).getElementsByTagName("string")
         val placeholders = Regex("%[0-9]+[$][sd]|%%")
@@ -28,11 +28,13 @@ class LanguageTest {
     }
 
     @Test fun allLanguagesHaveMatchingKeysAndArguments() {
-        val english = catalog("")
-        for (suffix in listOf("-ru", "-es")) {
-            val translated = catalog(suffix)
-            assertEquals(suffix, english.keys, translated.keys)
-            english.forEach { (key, args) -> assertEquals("$suffix $key", args, translated[key]) }
+        for (source in listOf("main", "github")) {
+            val english = catalog(source, "")
+            for (suffix in listOf("-ru", "-es")) {
+                val translated = catalog(source, suffix)
+                assertEquals(suffix, english.keys, translated.keys)
+                english.forEach { (key, args) -> assertEquals("$suffix $key", args, translated[key]) }
+            }
         }
     }
 }

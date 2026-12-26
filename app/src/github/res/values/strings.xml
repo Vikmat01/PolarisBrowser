@@ -1,0 +1,18 @@
+<resources>
+    <string name="download_percent">"Downloading %1$d%%"</string>
+    <string name="ui_checking_for_updates">"Checking for updates…"</string>
+    <string name="ui_could_not_reach_github">"Could not reach GitHub"</string>
+    <string name="ui_no_updates_for_this_channel">"No updates for this channel"</string>
+    <string name="ui_test_version">"Test version %1$s"</string>
+    <string name="ui_version_available">"Version %1$s available"</string>
+    <string name="ui_installed_491">"Installed: %1$s"</string>
+    <string name="ui_later">"Later"</string>
+    <string name="ui_allow_polaris_to_install_apps_then_tap">"Allow Polaris to install apps, then tap Update again"</string>
+    <string name="ui_downloading_494">"Downloading…"</string>
+    <string name="ui_retry">"Retry"</string>
+    <string name="ui_could_not_download_or_verify_update">"Could not download or verify update"</string>
+    <string name="ui_installing">"Installing…"</string>
+    <string name="ui_installation_failed">"Installation failed: "</string>
+    <string name="ui_error">"error"</string>
+    <string name="ui_installation_failed_500">"Installation failed: %1$s"</string>
+</resources>
