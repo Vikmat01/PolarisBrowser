@@ -1,0 +1,1 @@
+Desde la versión 2.32 se han añadido copias de seguridad cifradas, protección contra rastreadores, colores de acento y tres idiomas. Puedes borrar el historial de descargas sin eliminar archivos.

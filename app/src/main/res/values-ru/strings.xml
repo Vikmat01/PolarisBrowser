@@ -526,9 +526,9 @@
     <string name="ui_what_s_new_in_polaris">"Что нового в Polaris %1$s"</string>
     <string name="ui_ad_blocking">"Блокировка рекламы"</string>
     <string name="ui_floating_video">"Видео поверх окон"</string>
-    <string name="ui_group_pin_and_search_tabs">"Группы, закрепление и поиск вкладок"</string>
-    <string name="ui_rotate_to_view_two_pages_side_by">"Две страницы рядом при повороте экрана"</string>
-    <string name="ui_reopen_recently_closed_tabs">"Возврат недавно закрытых вкладок"</string>
+    <string name="news_backup">Зашифрованные резервные копии</string>
+    <string name="news_protection">Блокировка трекеров и отчёт по сайту</string>
+    <string name="news_language">Выбор языка и цветового акцента</string>
     <string name="ui_get_started">"Начать сразу"</string>
     <string name="ui_customize">"Настроить"</string>
     <string name="ui_all_changes">"Все изменения"</string>
