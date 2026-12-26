@@ -10,7 +10,7 @@ import androidx.core.graphics.PathParser
 import androidx.core.graphics.withTranslation
 
 // Advance only for releases with new highlights. Patch releases keep this value.
-internal const val WELCOME_EDITION = 47
+internal const val WELCOME_EDITION = 80
 internal enum class Welcome { FIRST, NEWS }
 
 internal fun welcomeFor(seen: Int, existing: Boolean, launcher: Boolean): Welcome? = when {
@@ -32,9 +32,9 @@ internal fun MainActivity.showWelcome(kind: Welcome): GlassSheet {
     val items = if (first) listOf(
         Ic.SHIELD to tr(R.string.ui_ad_blocking), Ic.PIP to tr(R.string.ui_floating_video), Ic.TUNE to tr(R.string.ui_scripts_and_styles)
     ) else listOf(
-        Ic.FOLDER to tr(R.string.ui_group_pin_and_search_tabs),
-        Ic.PIP to tr(R.string.ui_rotate_to_view_two_pages_side_by),
-        Ic.HISTORY to tr(R.string.ui_reopen_recently_closed_tabs)
+        Ic.FOLDER to tr(R.string.news_backup),
+        Ic.SHIELD to tr(R.string.news_protection),
+        Ic.TUNE to tr(R.string.news_language)
     )
     items.forEachIndexed { index, (path, text) ->
         val row = hbox(this).apply {

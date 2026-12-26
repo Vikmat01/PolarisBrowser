@@ -1,0 +1,1 @@
+New since 2.32 — encrypted backups, tracker protection, accent colors and a choice of English, Spanish or Russian. Clear download history without deleting files.

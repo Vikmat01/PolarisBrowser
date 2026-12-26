@@ -4,6 +4,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class UpdateChannelTest {
+    @Test fun stable239UpgradesBothChannelsWithoutDowngrades() {
+        for (stableOnly in listOf(true, false)) {
+            for (old in listOf("2.32", "2.39-debug.1", "2.39-debug.2", "2.39-debug.3")) {
+                assertTrue(UpdateVersion.newer("2.39", old, stableOnly))
+                assertFalse(UpdateVersion.newer(old, "2.39", stableOnly))
+            }
+            assertFalse(UpdateVersion.newer("2.39", "2.39", stableOnly))
+        }
+    }
+
     @Test fun updateSheetFixReachesBothAffectedPreviews() {
         val fix = "2.34-debug.2"
         for (installed in listOf("2.33-debug.2", "2.34-debug.1")) {
