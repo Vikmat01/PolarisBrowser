@@ -1,6 +1,7 @@
 package com.polaris.browser
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.core.content.edit
 import androidx.core.database.sqlite.transaction
 import org.json.JSONArray
@@ -34,45 +35,53 @@ internal object BrowserBackup {
 
     @Synchronized fun restore(ctx: Context, data: BrowserCopy, selected: BooleanArray) {
         val prefs = Prefs(ctx)
-        val edit = prefs.sp.edit()
-        if (selected[1]) {
-            val pending = JSONArray(prefs.sp.getString(PENDING, "[]"))
-            missingTabs(savedTabs(pending), data.tabs).forEach { t ->
-                pending.put(JSONObject().put("u", t.url).put("t", t.title).put("group", t.group)
-                    .put("color", t.color).put("pin", t.pinned).put("desktop", t.desktop).put("y", t.y))
+        prefs.sp.commitChecked {
+            if (selected[1]) {
+                val pending = JSONArray(prefs.sp.getString(PENDING, "[]"))
+                missingTabs(savedTabs(pending), data.tabs).forEach { t ->
+                    pending.put(JSONObject().put("u", t.url).put("t", t.title).put("group", t.group)
+                        .put("color", t.color).put("pin", t.pinned).put("desktop", t.desktop).put("y", t.y))
+                }
+                require(pending.length() <= 1000)
+                putString(PENDING, pending.toString())
             }
-            require(pending.length() <= 1000)
-            edit.putString(PENDING, pending.toString())
-        }
-        if (selected[2]) data.options.forEach { (k, v) ->
-            when {
-                k in flags -> edit.putBoolean(k, v.toBooleanStrict())
-                v in choices[k].orEmpty() -> if (k == "textZoom") edit.putInt(k, v.toInt()) else edit.putString(k, v)
-                else -> error("Invalid setting")
+            if (selected[2]) data.options.forEach { (k, v) ->
+                when {
+                    k in flags -> putBoolean(k, v.toBooleanStrict())
+                    v in choices[k].orEmpty() -> if (k == "textZoom") putInt(k, v.toInt()) else putString(k, v)
+                    else -> error("Invalid setting")
+                }
             }
-        }
-        val imports = if (!selected[3]) emptyList() else data.scripts.map { (kind, src) ->
-            val script = requireNotNull(UserScripts.parse(src, if (kind == "css") "style.user.css" else ""))
-            require(script.kind == kind)
-            script.copy(enabled = false, updateUrl = "")
-        }
-        if (selected[0]) Db(ctx).use { db ->
-            db.writableDatabase.transaction {
-                for (m in data.bookmarks) if (!db.isBookmarked(m.url)) {
-                    execSQL("INSERT INTO bookmarks(url,title,ts) VALUES(?,?,?)",
-                        arrayOf<Any>(m.url, m.title, System.currentTimeMillis()))
+            val imports = if (!selected[3]) emptyList() else data.scripts.map { (kind, src) ->
+                val script = requireNotNull(UserScripts.parse(src, if (kind == "css") "style.user.css" else ""))
+                require(script.kind == kind)
+                script.copy(enabled = false, updateUrl = "")
+            }
+            if (selected[0]) Db(ctx).use { db ->
+                db.writableDatabase.transaction {
+                    for (m in data.bookmarks) if (!db.isBookmarked(m.url)) {
+                        execSQL("INSERT INTO bookmarks(url,title,ts) VALUES(?,?,?)",
+                            arrayOf<Any>(m.url, m.title, System.currentTimeMillis()))
+                    }
+                }
+            }
+            if (imports.isNotEmpty()) ScriptStore(ctx).use { db ->
+                db.writableDatabase.transaction {
+                    val known = db.all().mapTo(mutableSetOf()) { it.name to it.namespace }
+                    for (script in imports) if (known.add(script.name to script.namespace)) {
+                        check(db.save(script) > 0)
+                    }
                 }
             }
         }
-        if (imports.isNotEmpty()) ScriptStore(ctx).use { db ->
-            db.writableDatabase.transaction {
-                val known = db.all().mapTo(mutableSetOf()) { it.name to it.namespace }
-                for (script in imports) if (known.add(script.name to script.namespace)) {
-                    check(db.save(script) > 0)
-                }
-            }
-        }
-        check(edit.commit())
+    }
+}
+
+// SharedPreferences.edit(commit = true) discards the result. A failed backup write must propagate.
+internal inline fun SharedPreferences.commitChecked(change: SharedPreferences.Editor.() -> Unit) {
+    edit().run {
+        change()
+        check(commit()) { "Could not persist backup preferences" }
     }
 }
 

@@ -104,6 +104,10 @@ class PlayerActivity : Activity() {
         frame.bringIndicatorToFront()
 
         val gd = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent) = true
+
+            override fun onSingleTapUp(e: MotionEvent) = true
+
             override fun onDoubleTap(e: MotionEvent): Boolean {
                 val p = player ?: return false
                 val w = frame.width
@@ -116,7 +120,12 @@ class PlayerActivity : Activity() {
                 return true
             }
         })
-        pv.setOnTouchListener { v, e -> gd.onTouchEvent(e); false }
+        pv.setOnTouchListener { view, event ->
+            // Only onSingleTapUp consumes an UP. Media3 handles the click for all input methods.
+            val handled = gd.onTouchEvent(event)
+            if (handled && event.actionMasked == MotionEvent.ACTION_UP) view.performClick()
+            true
+        }
 
         frame.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             if (!isInPictureInPictureMode) updatePip()
