@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import androidx.core.database.sqlite.transaction
 
 data class Entry(val id: Long, val url: String, val title: String, val ts: Long)
 data class Dl(val id: Long, val sysId: Long, val name: String, val url: String, val mime: String, val ts: Long,
@@ -132,15 +133,11 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "polaris.db", null, 3) {
     fun deleteDownloads(ids: Collection<Long>) {
         if (ids.isEmpty()) return
         val db = writableDatabase
-        db.beginTransactionNonExclusive()
-        try {
+        db.transaction(exclusive = false) {
             for (chunk in ids.chunked(400)) {
                 val placeholders = chunk.joinToString(",") { "?" }
                 db.delete("downloads", "id IN ($placeholders)", chunk.map { it.toString() }.toTypedArray())
             }
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
         }
     }
 
