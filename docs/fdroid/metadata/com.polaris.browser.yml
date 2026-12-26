@@ -1,0 +1,27 @@
+Categories:
+  - Browser
+  - Internet
+License: GPL-3.0-only
+SourceCode: https://github.com/Vikmat01/PolarisBrowser
+IssueTracker: https://github.com/Vikmat01/PolarisBrowser/issues
+Changelog: https://github.com/Vikmat01/PolarisBrowser/releases
+
+AutoName: Polaris Browser
+
+RepoType: git
+Repo: https://github.com/Vikmat01/PolarisBrowser.git
+
+Builds:
+  - versionName: '2.39'
+    versionCode: 80
+    commit: 7ea4b5c55f09d542e4dd811555736a74cc494a15
+    subdir: app
+    gradle:
+      - yes
+    gradleprops:
+      - fdroid=true
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+(\.[0-9]+)?$
+CurrentVersion: '2.39'
+CurrentVersionCode: 80
