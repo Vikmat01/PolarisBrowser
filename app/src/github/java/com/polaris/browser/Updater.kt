@@ -30,16 +30,11 @@ import org.json.JSONObject
  * with the same key, otherwise Android refuses to install it over the current app.
  */
 object Updater {
-    const val REPO = "Vikmat01/PolarisBrowser"
-    private const val API = "https://api.github.com/repos/$REPO/releases"
-    const val RELEASES_PAGE = "https://github.com/$REPO/releases"
+    const val githubBuild = true
+    private const val API = "https://api.github.com/repos/${AppInfo.REPO}/releases"
     private const val ACTION_DONE = "com.polaris.browser.INSTALL_DONE"
 
     data class Release(val version: String, val notes: String, val apkUrl: String, val size: Long, val page: String)
-
-    fun current(ctx: Context): String = try {
-        ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "0"
-    } catch (_: Exception) { "0" }
 
     fun stableOnly(ctx: Context) = Prefs(ctx).sp.getBoolean("stableOnly", true)
 
@@ -49,13 +44,13 @@ object Updater {
             o.optBoolean("prerelease", true), stable) ?: return null
         val version = tag.removePrefix("v")
         val name = "PolarisBrowser-$version.apk"
-        val expected = "https://github.com/$REPO/releases/download/$tag/$name"
+        val expected = "https://github.com/${AppInfo.REPO}/releases/download/$tag/$name"
         val assets = o.optJSONArray("assets") ?: return null
         for (i in 0 until assets.length()) {
             val asset = assets.optJSONObject(i) ?: continue
             if (asset.optString("name") == name && asset.optString("browser_download_url") == expected)
                 return Release(version, o.optString("body"), expected, asset.optLong("size"),
-                    o.optString("html_url", RELEASES_PAGE))
+                    o.optString("html_url", AppInfo.RELEASES_PAGE))
         }
         return null
     }
@@ -81,7 +76,7 @@ object Updater {
     }.getOrNull()
 
     private fun eligible(ctx: Context, version: String) =
-        UpdateVersion.newer(version, current(ctx), stableOnly(ctx))
+        UpdateVersion.newer(version, AppInfo.current(ctx), stableOnly(ctx))
 
     /** Background check on launch, at most every 12 hours; shows the sheet only when there is something new. */
     fun autoCheck(act: MainActivity) {
@@ -131,7 +126,7 @@ object Updater {
             setPadding(act.dp(8), act.dp(2), act.dp(8), act.dp(12))
         })
         val sizeTxt = if (r.size > 0) android.text.format.Formatter.formatShortFileSize(act, r.size) else ""
-        body.addView(label(act, tr(R.string.ui_installed_491, current(act)) + if (sizeTxt.isNotEmpty()) " · $sizeTxt" else "", 13.5f, p.dim)
+        body.addView(label(act, tr(R.string.ui_installed_491, AppInfo.current(act)) + if (sizeTxt.isNotEmpty()) " · $sizeTxt" else "", 13.5f, p.dim)
             .apply { setPadding(act.dp(8), 0, act.dp(8), act.dp(8)) })
         if (r.notes.isNotBlank()) {
             val notes = label(act, r.notes.replace(Regex("[#*`>]+ ?"), "").trim(), 14.5f, p.text).apply {

@@ -33,7 +33,7 @@ class Prefs(ctx: Context) {
         set(v) = sp.edit { putBoolean("homeAnim", v) }
     /** Astra AI features: tr(R.string.ui_ask_astra) in the menu and in the text selection menu. */
     var astra: Boolean
-        get() = sp.getBoolean("astra", true)
+        get() = Updater.githubBuild && sp.getBoolean("astra", true)
         set(v) = sp.edit { putBoolean("astra", v) }
     var adblock: Boolean
         get() = sp.getBoolean("adblock", true)
@@ -68,7 +68,7 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("httpsOnly", true)
         set(v) = sp.edit { putBoolean("httpsOnly", v) }
     var suggestions: Boolean
-        get() = sp.getBoolean("suggestions", true)
+        get() = sp.getBoolean("suggestions", Updater.githubBuild)
         set(v) = sp.edit { putBoolean("suggestions", v) }
     var gpc: Boolean
         get() = sp.getBoolean("gpc", true)

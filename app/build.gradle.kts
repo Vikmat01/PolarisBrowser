@@ -5,15 +5,31 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// The F-Droid build server signs the unsigned APK after building from source.
+val fdroid = providers.gradleProperty("fdroid").map { it.toBooleanStrict() }.orElse(false).get()
+
 // Release signing comes from keystore.properties (not in git). Without it the release build is debug-signed.
 val ksFile = rootProject.file("keystore.properties")
-val ks = Properties().also { p -> if (ksFile.exists()) ksFile.inputStream().use { p.load(it) } }
+val ks = Properties().also { p -> if (!fdroid && ksFile.exists()) ksFile.inputStream().use { p.load(it) } }
 
 android {
     namespace = "com.polaris.browser"
     compileSdk = 36
     // Language changes must also work offline when installed from a bundle.
     bundle { language { enableSplit = false } }
+
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+    sourceSets {
+        getByName("main").java.srcDir(if (fdroid) "src/fdroid/java" else "src/github/java")
+        if (!fdroid) {
+            getByName("main").res.srcDir("src/github/res")
+            getByName("debug").manifest.srcFile("src/github/AndroidManifest.xml")
+            getByName("release").manifest.srcFile("src/github/AndroidManifest.xml")
+        }
+    }
 
     defaultConfig {
         applicationId = "com.polaris.browser"
@@ -25,7 +41,7 @@ android {
 
     signingConfigs {
         create("release") {
-            if (ksFile.exists()) {
+            if (!fdroid && ksFile.exists()) {
                 storeFile = rootProject.file(ks.getProperty("storeFile"))
                 storePassword = ks.getProperty("storePassword")
                 keyAlias = ks.getProperty("keyAlias")
@@ -39,7 +55,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = if (ksFile.exists()) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+            if (!fdroid) {
+                signingConfig = if (ksFile.exists()) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+            }
         }
     }
     compileOptions {

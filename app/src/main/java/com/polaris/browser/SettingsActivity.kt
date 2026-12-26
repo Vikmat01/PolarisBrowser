@@ -195,7 +195,7 @@ class SettingsActivity : Activity() {
             item(tr(R.string.ui_clear_history), null) { Db(this@SettingsActivity).clearHistory(); toast(this@SettingsActivity, tr(R.string.ui_history_cleared)) }
         }
 
-        section("Astra AI") {
+        if (Updater.githubBuild) section("Astra AI") {
             val has = Astra.installed(this@SettingsActivity)
             toggle(tr(R.string.ui_astra_features), if (has) tr(R.string.ui_ask_astra_in_the_menu_or_when)
                 else tr(R.string.ui_install_astra_ai_to_ask_about_pages), prefs.astra) { prefs.astra = it }
@@ -215,8 +215,8 @@ class SettingsActivity : Activity() {
             backup.settings { title, sub, click -> item(title, sub, click) }
         }
 
-        section(tr(R.string.ui_updates)) {
-            item("Polaris Browser ${Updater.current(this@SettingsActivity)}", tr(R.string.ui_check_github_for_updates)) { Updater.manualCheck(this@SettingsActivity) }
+        if (Updater.githubBuild) section(tr(R.string.ui_updates)) {
+            item("Polaris Browser ${AppInfo.current(this@SettingsActivity)}", tr(R.string.ui_check_github_for_updates)) { Updater.manualCheck(this@SettingsActivity) }
             toggle(tr(R.string.ui_check_for_updates_automatically), tr(R.string.ui_at_startup_once_every_12_hours), prefs.sp.getBoolean("autoUpdate", true)) {
                 prefs.sp.edit { putBoolean("autoUpdate", it) }
             }
@@ -226,19 +226,23 @@ class SettingsActivity : Activity() {
             }
             item(tr(R.string.ui_release_notes), tr(R.string.ui_all_releases_on_github)) {
                 startActivity(Intent(this@SettingsActivity, MainActivity::class.java).setAction(Intent.ACTION_VIEW)
-                    .setData(Updater.RELEASES_PAGE.toUri()))
+                    .setData(AppInfo.RELEASES_PAGE.toUri()))
             }
         }
         section(tr(R.string.ui_about)) {
+            if (!Updater.githubBuild) item("Polaris Browser ${AppInfo.current(this@SettingsActivity)}", "F-Droid") {
+                startActivity(Intent(this@SettingsActivity, MainActivity::class.java).setAction(Intent.ACTION_VIEW)
+                    .setData("https://f-droid.org/packages/$packageName/".toUri()))
+            }
             if (Performance.available(this@SettingsActivity)) {
                 item(tr(R.string.ui_performance_diagnostics), if (Performance.running != null) tr(R.string.ui_recording) else tr(R.string.ui_recording_automatic_tests_and_json_export)) {
                     Performance.menu(this@SettingsActivity)
                 }
             }
             item(tr(R.string.ui_open_source_licenses), tr(R.string.ui_libraries_filters_and_credits_offline)) { showLicenses() }
-            item(tr(R.string.ui_project_page), "github.com/${Updater.REPO}") {
+            item(tr(R.string.ui_project_page), "github.com/${AppInfo.REPO}") {
                 startActivity(Intent(this@SettingsActivity, MainActivity::class.java).setAction(Intent.ACTION_VIEW)
-                    .setData("https://github.com/${Updater.REPO}".toUri()))
+                    .setData("https://github.com/${AppInfo.REPO}".toUri()))
             }
             item(tr(R.string.ui_engine), "${WebView.getCurrentWebViewPackage()?.let { "${it.packageName.substringAfterLast('.')} ${it.versionName}" } ?: "WebView"}") {}
         }
