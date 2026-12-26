@@ -95,7 +95,7 @@ Polaris Browser распространяется по лицензии [GNU GPL 
 
 ### Сборка для F-Droid
 
-Для сборки из исходников после v2.39 используйте JDK 17 и Android SDK с Build Tools 35.0.0.
+Для сборки из исходников после v2.39 используйте JDK 21 и Android SDK с Build Tools 35.0.0.
 
 ```sh
 bash gradlew -Pfdroid=true clean assembleRelease
