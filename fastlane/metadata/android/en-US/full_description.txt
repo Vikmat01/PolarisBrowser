@@ -1,0 +1,18 @@
+Compare two routes or keep a translation next to an article. Turn your phone sideways and open a second tab alongside the first. Save related pages in a color-coded group to pick up where you left off.
+
+Polaris Browser lets you pin tabs, search by title and reopen recently closed pages. The address bar sits at the bottom of the screen and shrinks as you scroll.
+
+Site protection
+• Tap the icon next to the address to see how many ad and tracker requests Polaris blocked.
+• Add your own filter lists or turn off blocking for a specific site.
+
+Reading and video
+• Open an article in reader mode and adjust the text size.
+• Keep a video playing over other apps with picture-in-picture.
+
+Make Polaris your own
+• Choose an accent color and adjust the transparency of Liquid Glass panels.
+• Change how sites look and work with user styles and scripts.
+• Save bookmarks, tabs and settings in an encrypted backup. Keep your password handy to restore it.
+
+Polaris uses Android System WebView. The interface is available in English, Spanish and Russian.

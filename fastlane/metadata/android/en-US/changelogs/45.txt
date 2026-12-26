@@ -1,0 +1,1 @@
+Added a welcome screen and improved incognito session isolation and handling of site permission requests.

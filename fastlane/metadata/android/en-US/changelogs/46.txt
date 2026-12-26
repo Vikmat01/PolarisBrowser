@@ -1,0 +1,1 @@
+Regular tabs remember scroll position and desktop mode. Inactive pages can be unloaded to save memory.
