@@ -3,6 +3,7 @@ package com.polaris.browser
 import android.animation.ValueAnimator
 import android.graphics.Color
 import android.view.View
+import androidx.core.graphics.get
 
 internal object BarTone {
     fun adaptiveCapsule(glass: String) = glass == "clear"
@@ -69,7 +70,7 @@ internal class BarContrast(private val background: Backdrop) {
                 val y = ((cy + j * view.height / 6) * image.height / rect.height()).coerceIn(0, image.height - 1)
                 for (i in -2..2) {
                     val x = ((cx + i * span / 6) * image.width / rect.width()).coerceIn(0, image.width - 1)
-                    val l = BarTone.brightness(image.getPixel(x, y))
+                    val l = BarTone.brightness(image[x, y])
                     low = minOf(low, l)
                     high = maxOf(high, l)
                     total += l

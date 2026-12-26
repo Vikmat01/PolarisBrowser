@@ -118,13 +118,11 @@ object Downloader {
 
     private val disconnects = Executors.newSingleThreadExecutor()
 
-    fun cancel(id: Long) {
-        val job = jobs[id] ?: return
-        if (job.state == FAILED || job.state == DONE) {
-            jobs.remove(id, job)
-            return
-        }
+    fun cancel(id: Long): Boolean {
+        val job = jobs[id] ?: return false
+        if (job.state == FAILED || job.state == DONE) return false
         job.transfer.cancel()?.let { c -> disconnects.execute { runCatching { c.disconnect() } } }
+        return job.cancelled
     }
 
     private fun run(ctx: Context, db: Db?, j: Job) {

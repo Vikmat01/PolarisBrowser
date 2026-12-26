@@ -538,4 +538,12 @@
     <string name="reading_time">"≈ %1$d мин чтения"</string>
     <string name="script_name">"Мой скрипт"</string>
     <string name="backup_report">"Пароль верный. Целостность файла подтверждена.\n\nЗакладки · %1$d\nВкладки · %2$d\nГруппы · %3$d\nНастройки · %4$d\nСкрипты и стили · %5$d\n\nДанные браузера не изменены."</string>
+    <string name="downloads_clear_all">Очистить всё</string>
+    <string name="downloads_confirm_clear">Очистить список загрузок?</string>
+    <string name="downloads_clear_info">Из списка исчезнут завершённые и неудачные загрузки. Файлы останутся на устройстве, активные загрузки продолжатся.</string>
+    <string name="downloads_folder">Открыть папку</string>
+    <string name="downloads_remove">Убрать из списка</string>
+    <string name="downloads_cancel">Отменить загрузку</string>
+    <string name="downloads_error">Не удалось обновить список загрузок</string>
+    <string name="downloads_loading">Загрузка списка…</string>
 </resources>

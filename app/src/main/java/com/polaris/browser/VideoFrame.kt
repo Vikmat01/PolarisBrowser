@@ -107,7 +107,13 @@ open class VideoFrame(val act: Activity) : FrameLayout(act) {
             tools.reveal()
             return true
         }
+        // Interception cancels the child gesture. Only handle a vertical drag here,
+        // leaving taps and accessibility clicks to the player or the web page.
         val handled = super.dispatchTouchEvent(e)
+        if (dragging) {
+            handleDrag(e)
+            return true
+        }
         if (e.actionMasked == MotionEvent.ACTION_DOWN || e.actionMasked == MotionEvent.ACTION_UP)
             onAnyTouch?.invoke()
         return handled
@@ -133,8 +139,7 @@ open class VideoFrame(val act: Activity) : FrameLayout(act) {
         return false
     }
 
-    override fun onTouchEvent(e: MotionEvent): Boolean {
-        if (!dragging) return super.onTouchEvent(e)
+    private fun handleDrag(e: MotionEvent) {
         when (e.actionMasked) {
             MotionEvent.ACTION_MOVE -> {
                 val delta = (downY - e.y) / (height * 0.8f)
@@ -146,7 +151,6 @@ open class VideoFrame(val act: Activity) : FrameLayout(act) {
                 postDelayed({ indicator.visibility = View.GONE }, 600)
             }
         }
-        return true
     }
 
     private fun currentBrightness(): Float {

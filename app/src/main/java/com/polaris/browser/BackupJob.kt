@@ -56,7 +56,7 @@ internal object DailyBackup {
         val job = JobInfo.Builder(JOB, ComponentName(c, BackupJob::class.java))
             .setPeriodic(86400000L).setPersisted(true).setRequiresStorageNotLow(true).build()
         try {
-            check(prefs(c).edit().putString("wrapped", wrapped).putBoolean("failed", false).commit())
+            prefs(c).commitChecked { putString("wrapped", wrapped); putBoolean("failed", false) }
             check(c.getSystemService(JobScheduler::class.java).schedule(job) == JobScheduler.RESULT_SUCCESS)
             write(c, first)
         } catch (e: Exception) {
@@ -67,7 +67,7 @@ internal object DailyBackup {
 
     @Synchronized fun disable(c: Context) {
         c.getSystemService(JobScheduler::class.java).cancel(JOB)
-        check(prefs(c).edit().clear().commit())
+        prefs(c).commitChecked { clear() }
         store().deleteEntry(ALIAS)
     }
 

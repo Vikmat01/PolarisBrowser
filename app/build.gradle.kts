@@ -12,13 +12,15 @@ val ks = Properties().also { p -> if (ksFile.exists()) ksFile.inputStream().use 
 android {
     namespace = "com.polaris.browser"
     compileSdk = 36
+    // Language changes must also work offline when installed from a bundle.
+    bundle { language { enableSplit = false } }
 
     defaultConfig {
         applicationId = "com.polaris.browser"
         minSdk = 29
         targetSdk = 35
-        versionCode = 78
-        versionName = "2.39-debug.2"
+        versionCode = 79
+        versionName = "2.39-debug.3"
     }
 
     signingConfigs {
