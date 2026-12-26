@@ -538,4 +538,12 @@
     <string name="reading_time">"≈ %1$d min de lectura"</string>
     <string name="script_name">"Mi script"</string>
     <string name="backup_report">"Contraseña correcta. Integridad del archivo verificada.\n\nMarcadores · %1$d\nPestañas · %2$d\nGrupos · %3$d\nAjustes · %4$d\nScripts y estilos · %5$d\n\nLos datos del navegador no han cambiado."</string>
+    <string name="downloads_clear_all">Borrar todo</string>
+    <string name="downloads_confirm_clear">¿Borrar el historial de descargas?</string>
+    <string name="downloads_clear_info">Las descargas completadas y fallidas se quitarán de la lista. Los archivos se conservarán y las descargas activas continuarán.</string>
+    <string name="downloads_folder">Abrir carpeta</string>
+    <string name="downloads_remove">Quitar de la lista</string>
+    <string name="downloads_cancel">Cancelar descarga</string>
+    <string name="downloads_error">No se pudo actualizar el historial de descargas</string>
+    <string name="downloads_loading">Cargando descargas…</string>
 </resources>

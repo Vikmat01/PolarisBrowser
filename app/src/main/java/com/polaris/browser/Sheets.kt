@@ -1,10 +1,8 @@
 package com.polaris.browser
 
-import android.app.DownloadManager
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
-import android.net.Uri
 import android.text.Editable
 import android.text.TextWatcher
 import android.text.format.DateUtils
@@ -521,6 +519,8 @@ fun MainActivity.showLibrary(startTab: Int) {
     val list = vbox(this)
     val scroll = ScrollView(this).apply { addView(list) }
     val footer = hbox(this)
+    val downloads = DownloadHistory(this)
+    s.setOnDismissListener { downloads.hide() }
     lateinit var render: () -> Unit
     val names = listOf(tr(R.string.ui_bookmarks), tr(R.string.ui_history), tr(R.string.ui_downloads))
     val btns = names.mapIndexed { i, n ->
@@ -557,6 +557,8 @@ fun MainActivity.showLibrary(startTab: Int) {
             b.background = if (i == tab) glass(this, 16f, p, strong = true) else null
             b.setTextColor(if (i == tab) p.text else p.dim)
         }
+        scroll.visibility = if (tab == 2) View.GONE else View.VISIBLE
+        if (tab != 2) downloads.hide()
         search.visibility = if (tab == 1) View.VISIBLE else View.GONE
         list.removeAllViews()
         footer.removeAllViews()
@@ -599,91 +601,7 @@ fun MainActivity.showLibrary(startTab: Int) {
                     }
                 }, lp(MATCH, dp(44), 1f))
             }
-            2 -> {
-                val dm = getSystemService(DownloadManager::class.java)
-                val dls = db.downloads()
-                if (dls.isEmpty()) list.addView(label(this, tr(R.string.ui_no_downloads_yet), 15f, p.dim).apply { setPadding(dp(10), dp(30), 0, 0) })
-                var live = false
-                dls.forEach { d ->
-                    var status = tr(R.string.ui_unknown)
-                    var local: Uri? = null
-                    var mime = d.mime
-                    var retry: (() -> Unit)? = null
-                    val job = Downloader.jobs[d.id]
-                    if (d.sysId == 0L) {
-                        // our own downloader
-                        val checking = Downloader.checking(d.id)
-                        if (checking) {
-                            status = tr(R.string.ui_checking_file)
-                            live = true
-                        } else if (job != null) {
-                            status = Downloader.status(this, job)
-                            if (job.state == Downloader.DONE) local = job.uri
-                            if (job.state != Downloader.DONE && job.state != Downloader.FAILED) live = true
-                            mime = job.mime
-                        } else when (d.state) {
-                            Downloader.DONE -> { status = tr(R.string.ui_done_441, Downloader.fmt(this, d.total)); local = d.uri.toUri() }
-                            else -> status = tr(R.string.ui_interrupted_tap_to_retry)
-                        }
-                        if (!checking && local == null && (job == null || job.state == Downloader.FAILED)) retry = {
-                            db.deleteDownload(d.id); Downloader.jobs.remove(d.id)
-                            Downloader.start(this, db, d.url, d.name, d.mime, mapOf("User-Agent" to mobileUa))
-                            render()
-                        }
-                    } else try {
-                        dm.query(DownloadManager.Query().setFilterById(d.sysId)).use { c ->
-                            if (c.moveToFirst()) {
-                                val st = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-                                val done = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
-                                val total = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
-                                val fmt = { b: Long -> Downloader.fmt(this, b) }
-                                status = when (st) {
-                                    DownloadManager.STATUS_SUCCESSFUL -> { local = dm.getUriForDownloadedFile(d.sysId); tr(R.string.ui_done_443, fmt(total)) }
-                                    DownloadManager.STATUS_RUNNING -> { live = true; if (total > 0) tr(R.string.ui_downloading_of, done * 100 / total, fmt(done), fmt(total)) else tr(R.string.ui_downloading, fmt(done)) }
-                                    DownloadManager.STATUS_PENDING, DownloadManager.STATUS_PAUSED, DownloadManager.STATUS_FAILED -> {
-                                        // stuck in the system queue: offer to fetch it with our own downloader
-                                        retry = {
-                                            try { dm.remove(d.sysId) } catch (_: Exception) {}
-                                            db.deleteDownload(d.id)
-                                            Downloader.start(this, db, d.url, d.name, d.mime, mapOf("User-Agent" to mobileUa))
-                                            render()
-                                        }
-                                        tr(R.string.ui_system_download_stalled_tap_to_download_again)
-                                    }
-                                    else -> status
-                                }
-                                if (mime.isEmpty()) mime = dm.getMimeTypeForDownloadedFile(d.sysId) ?: ""
-                            } else status = tr(R.string.ui_file_deleted)
-                        }
-                    } catch (_: Exception) {}
-                    val isVideo = mime.startsWith("video/") || MainActivity.VIDEO_EXT.matches(d.name)
-                    entryRow(if (isVideo) Ic.PLAY else Ic.DOWNLOAD, d.name, status, {
-                        val u = local
-                        val r = retry
-                        if (u == null) { if (r != null) r() else toast(this, status) }
-                        else if (isVideo) PlayerActivity.openLocal(this, u, d.name)
-                        else try {
-                            startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(u, mime.ifEmpty { "*/*" })
-                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-                        } catch (_: Exception) { toast(this, tr(R.string.ui_no_app_can_open_this_file)) }
-                    }, null, {
-                        if (d.sysId == 0L) {
-                            if (job != null && job.state != Downloader.DONE) Downloader.cancel(d.id) else Downloader.jobs.remove(d.id)
-                        } else try { dm.remove(d.sysId) } catch (_: Exception) {}
-                        db.deleteDownload(d.id); render()
-                    })
-                }
-                // live progress while anything is downloading
-                if (live) list.postDelayed({ if (s.isShowing && tab == 2) render() }, 700)
-                footer.addView(TextView(this).apply {
-                    text = tr(R.string.ui_open_downloads_folder); gravity = Gravity.CENTER
-                    setTextColor(p.text); setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-                    background = ripple(this@showLibrary, rounded(this@showLibrary, p.field, 20f), 20f)
-                    setOnClickListener {
-                        try { startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) } catch (_: Exception) {}
-                    }
-                }, lp(MATCH, dp(44), 1f))
-            }
+            2 -> downloads.show(footer)
         }
     }
     search.addTextChangedListener(object : TextWatcher {
@@ -694,6 +612,7 @@ fun MainActivity.showLibrary(startTab: Int) {
     s.content.addView(seg, lp(MATCH, WRAP).apply { bottomMargin = dp(10) })
     s.content.addView(search, lp(MATCH, WRAP).apply { bottomMargin = dp(6) })
     s.content.addView(scroll, lp(MATCH, 0, 1f))
+    s.content.addView(downloads.view, lp(MATCH, 0, 1f))
     s.content.addView(footer, lp(MATCH, WRAP).apply { topMargin = dp(8) })
     render()
     s.show()

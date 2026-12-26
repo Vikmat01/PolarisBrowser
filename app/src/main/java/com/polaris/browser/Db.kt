@@ -123,9 +123,25 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "polaris.db", null, 3) {
         }, "id=?", arrayOf(id.toString()))
     }
 
-    fun downloads(): List<Dl> = readableDatabase.rawQuery("SELECT id,sys,name,url,mime,ts,state,total,uri FROM downloads ORDER BY ts DESC LIMIT 200", null).use { c ->
+    fun downloads(): List<Dl> = readableDatabase.rawQuery("SELECT id,sys,name,url,mime,ts,state,total,uri FROM downloads ORDER BY ts DESC, id DESC", null).use { c ->
         buildList { while (c.moveToNext()) add(Dl(c.getLong(0), c.getLong(1), c.getString(2), c.getString(3), c.getString(4) ?: "", c.getLong(5),
             if (c.isNull(6)) -1 else c.getInt(6), c.getLong(7), c.getString(8) ?: "")) }
+    }
+
+    // Only delete the selected history records. Never touch files or newly added rows.
+    fun deleteDownloads(ids: Collection<Long>) {
+        if (ids.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransactionNonExclusive()
+        try {
+            for (chunk in ids.chunked(400)) {
+                val placeholders = chunk.joinToString(",") { "?" }
+                db.delete("downloads", "id IN ($placeholders)", chunk.map { it.toString() }.toTypedArray())
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 
     fun deleteDownload(id: Long) { writableDatabase.delete("downloads", "id=?", arrayOf(id.toString())) }

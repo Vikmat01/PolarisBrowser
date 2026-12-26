@@ -538,4 +538,12 @@
     <string name="reading_time">"≈ %1$d min read"</string>
     <string name="script_name">"My script"</string>
     <string name="backup_report">"Password correct. File integrity verified.\n\nBookmarks · %1$d\nTabs · %2$d\nGroups · %3$d\nSettings · %4$d\nScripts and styles · %5$d\n\nBrowser data is unchanged."</string>
+    <string name="downloads_clear_all">Clear all</string>
+    <string name="downloads_confirm_clear">Clear download history?</string>
+    <string name="downloads_clear_info">Completed and failed downloads will disappear from the list. Files will stay on your device and active downloads will continue.</string>
+    <string name="downloads_folder">Open folder</string>
+    <string name="downloads_remove">Remove from list</string>
+    <string name="downloads_cancel">Cancel download</string>
+    <string name="downloads_error">Could not update download history</string>
+    <string name="downloads_loading">Loading downloads…</string>
 </resources>
